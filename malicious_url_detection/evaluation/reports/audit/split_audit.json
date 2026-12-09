@@ -1,0 +1,41 @@
+{
+  "total_rows": 683074,
+  "actual_split_counts": {
+    "train": 478768,
+    "validation": 93447,
+    "test": 110859
+  },
+  "actual_split_proportions_pct": {
+    "train": 70.09,
+    "validation": 13.68,
+    "test": 16.23
+  },
+  "why_proportions_differ_from_exact_70_15_15": "split_domain_aware() stratifies and splits UNIQUE DOMAIN GROUPS (70%/15%/15% of domains) rather than individual rows. Because URLs per domain follow a heavy-tailed distribution (max=12,687 URLs in a single domain, median=1.0), assigning whole domains atomically causes slight row-count variance (~70.09% / 13.68% / 16.23%).",
+  "domain_counts_per_split": {
+    "train_unique_domains": 262359,
+    "val_unique_domains": 56221,
+    "test_unique_domains": 56220
+  },
+  "domain_overlap": {
+    "train_validation": 0,
+    "train_test": 0,
+    "validation_test": 0
+  },
+  "exact_url_overlap": {
+    "train_validation": 0,
+    "train_test": 0,
+    "validation_test": 0
+  },
+  "no_domain_group_divided_between_splits": true,
+  "split_info": {
+    "method": "Domain-grouped stratified split (zero domain overlap)",
+    "train_rows": 478768,
+    "val_rows": 93447,
+    "test_rows": 110859,
+    "train_phishing_pct": 29.71,
+    "val_phishing_pct": 32.5,
+    "test_phishing_pct": 28.55,
+    "domain_overlap_train_test": 1,
+    "domain_overlap_train_val": 0
+  }
+}

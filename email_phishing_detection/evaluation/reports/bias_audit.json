@@ -1,0 +1,172 @@
+{
+  "warning": "All PHISHING (1) samples come from Nazario and all LEGITIMATE (0) samples come from Enron. Independent cross-source generalization CANNOT be established from these two single-class sources alone.",
+  "top_20_phishing_tokens": [
+    {
+      "token": "account",
+      "coef": 8.7746
+    },
+    {
+      "token": "your",
+      "coef": 7.1605
+    },
+    {
+      "token": "jose",
+      "coef": 5.9009
+    },
+    {
+      "token": "monkey",
+      "coef": 5.6434
+    },
+    {
+      "token": "email",
+      "coef": 4.9399
+    },
+    {
+      "token": "org",
+      "coef": 4.8284
+    },
+    {
+      "token": "payment",
+      "coef": 4.7836
+    },
+    {
+      "token": "click",
+      "coef": 4.5251
+    },
+    {
+      "token": "dear",
+      "coef": 4.3638
+    },
+    {
+      "token": "utf",
+      "coef": 4.0925
+    },
+    {
+      "token": "view",
+      "coef": 3.9195
+    },
+    {
+      "token": "kindly",
+      "coef": 3.64
+    },
+    {
+      "token": "de",
+      "coef": 3.577
+    },
+    {
+      "token": "usaa",
+      "coef": 3.5725
+    },
+    {
+      "token": "2022",
+      "coef": 3.5645
+    },
+    {
+      "token": "update",
+      "coef": 3.3429
+    },
+    {
+      "token": "2016",
+      "coef": 3.2781
+    },
+    {
+      "token": "app",
+      "coef": 3.038
+    },
+    {
+      "token": "security",
+      "coef": 2.9303
+    },
+    {
+      "token": "customer",
+      "coef": 2.8417
+    }
+  ],
+  "top_20_legitimate_tokens": [
+    {
+      "token": "enron",
+      "coef": -5.0592
+    },
+    {
+      "token": "the",
+      "coef": -4.4406
+    },
+    {
+      "token": "2001",
+      "coef": -3.0535
+    },
+    {
+      "token": "at",
+      "coef": -2.8939
+    },
+    {
+      "token": "2000",
+      "coef": -2.7605
+    },
+    {
+      "token": "vince",
+      "coef": -2.5952
+    },
+    {
+      "token": "713",
+      "coef": -2.561
+    },
+    {
+      "token": "for",
+      "coef": -2.2605
+    },
+    {
+      "token": "me",
+      "coef": -2.1764
+    },
+    {
+      "token": "louise",
+      "coef": -2.1501
+    },
+    {
+      "token": "questions",
+      "coef": -1.9052
+    },
+    {
+      "token": "that",
+      "coef": -1.889
+    },
+    {
+      "token": "call",
+      "coef": -1.815
+    },
+    {
+      "token": "ect",
+      "coef": -1.7797
+    },
+    {
+      "token": "energy",
+      "coef": -1.7646
+    },
+    {
+      "token": "gas",
+      "coef": -1.7611
+    },
+    {
+      "token": "th",
+      "coef": -1.7556
+    },
+    {
+      "token": "hourahead",
+      "coef": -1.7525
+    },
+    {
+      "token": "of",
+      "coef": -1.7307
+    },
+    {
+      "token": "xls",
+      "coef": -1.6939
+    }
+  ],
+  "enron_corporate_tokens_in_top_legitimate": [
+    "enron",
+    "vince",
+    "ect"
+  ]
+}

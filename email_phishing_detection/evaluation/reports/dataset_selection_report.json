@@ -1,0 +1,63 @@
+{
+  "existing_dataset_status": {
+    "file": "email_phishing_detection/datasets/raw/meajor_cleaned_preprocessed.csv",
+    "status": "NOT SUITABLE",
+    "preserved_untouched": true,
+    "reason": "Contains only TREC 2005-2007 Spam Track corpora (spam-vs-ham, not phishing-vs-legitimate) with synthetic PII placeholders ([ORGANIZATION], [NAME], <|SIMBOL|>)."
+  },
+  "candidate_datasets": {
+    "phishing": [
+      {
+        "name": "Nazario Phishing Corpus",
+        "official_source": "https://monkey.org/~jose/phishing/",
+        "license": "CC-BY-4.0 (Creative Commons Attribution 4.0 International)",
+        "approximate_records": "9,500 - 11,500+ raw phishing emails (multi-year .mbox / .eml)",
+        "fields": ["From", "To", "Date", "Subject", "Body", "MIME/HTML", "URLs"],
+        "label_definition": "Verified real-world phishing emails (PHISHING = 1)",
+        "masking_or_preprocessing": "Unmasked raw email content"
+      },
+      {
+        "name": "Champa et al. Curated Phishing Datasets (Nazario.csv & Nigerian_Fraud.csv)",
+        "official_source": "Zenodo / Figshare (IEEE ICMI: 'Curated datasets and feature analysis for phishing email detection with machine learning')",
+        "license": "Open-access academic repository (attribution required)",
+        "fields": ["sender", "receiver", "date", "subject", "body", "urls", "label"],
+        "label_definition": "Phishing / 419 social-engineering fraud (PHISHING = 1); companion TREC/SpamAssassin files must be excluded to avoid spam conflation",
+        "masking_or_preprocessing": "Standardized into CSV without MeAJOR-style <|SIMBOL|> masking"
+      }
+    ],
+    "legitimate": [
+      {
+        "name": "Enron Email Dataset (CMU) / Enron.csv (Champa et al.)",
+        "official_source": "https://www.cs.cmu.edu/~enron/ (or Enron.csv in Champa et al. Zenodo/Figshare)",
+        "license": "Public Domain via FERC / Academic & Research Use (with privacy sensitivity)",
+        "approximate_records": "517,401 raw messages across ~150 users (CMU); curated subset in Enron.csv",
+        "fields": ["Subject", "Body", "(Headers in raw maildir: From, To, Date, Message-ID)"],
+        "label_definition": "Legitimate corporate emails (LEGITIMATE = 0)",
+        "masking_or_preprocessing": "Attachments stripped; minor employee privacy redactions (e.g., no_address@enron.com)"
+      }
+    ]
+  },
+  "compatibility_assessment": {
+    "combinable": true,
+    "schema_alignment": "Both Nazario/Nigerian_Fraud and Enron provide Subject and Body text without synthetic PII masking tokens.",
+    "key_risks": [
+      "Temporal & domain shift: Enron is 1999-2002 corporate energy email; Nazario spans 2015-2025+ modern phishing.",
+      "Source-identity leakage: Enron-specific headers (enron.com) and corporate jargon can leak dataset origin if headers are included.",
+      "Duplicate/template phishing emails in Nazario/Nigerian Fraud require exact & near-duplicate deduplication before splitting."
+    ],
+    "mitigations": [
+      "Train strictly on normalized subject + body (exclude sender, receiver, date, and source metadata).",
+      "Deduplicate normalized (subject, body) and use group-aware stratified splitting.",
+      "Audit top TF-IDF coefficients to ensure the model does not rely solely on Enron corporate artifacts."
+    ]
+  },
+  "recommended_combination": {
+    "phishing_1": ["Nazario.csv (or raw Nazario .mbox)", "Optionally Nigerian_Fraud.csv (explicitly documented as social-engineering/419 scam)"],
+    "legitimate_0": ["Enron.csv (balanced sample of CMU Enron legitimate emails)"],
+    "excluded": ["meajor_cleaned_preprocessed.csv (TREC spam)", "TREC_05/06/07.csv", "SpamAssasin.csv"],
+    "target_files_in_raw_dir": [
+      "email_phishing_detection/datasets/raw/Nazario.csv",
+      "email_phishing_detection/datasets/raw/Enron.csv"
+    ]
+  }
+}

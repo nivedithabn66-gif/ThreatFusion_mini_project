@@ -1,0 +1,32 @@
+{
+  "mendeley_label_verification": {
+    "legitimate_maps_to": 0,
+    "legitimate_samples": [
+      "https://www.google.com",
+      "https://www.youtube.com",
+      "https://www.facebook.com"
+    ],
+    "phishing_maps_to": 1,
+    "phishing_samples": []
+  },
+  "phiusiil_label_verification": {
+    "1_maps_to_BENIGN_0_samples": [
+      "https://www.southbankmosaics.com",
+      "https://www.uni-mainz.de",
+      "https://www.voicefmradio.co.uk"
+    ],
+    "0_maps_to_PHISHING_1_samples": [
+      "http://www.teramill.com",
+      "http://www.f0519141.xsph.ru",
+      "http://www.shprakserf.gq"
+    ]
+  },
+  "domain_extraction_checks": {
+    "https://www.google.com/search?q=1": "google.com",
+    "http://sub.domain.example.co.uk:8080/login": "sub.domain.example.co.uk",
+    "http://192.168.1.1/admin": "192.168.1.1",
+    "http://bad[host/test": ""
+  },
+  "phiusiil_precomputed_website_features_in_model": [],
+  "all_38_features_offline_computable": true
+}

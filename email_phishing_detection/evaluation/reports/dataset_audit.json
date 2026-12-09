@@ -1,0 +1,73 @@
+{
+  "dataset_path": "email_phishing_detection/datasets/raw/meajor_cleaned_preprocessed.csv",
+  "integrity": {
+    "file_size_bytes": 191121228,
+    "file_size_mb": 182.27,
+    "encoding": "UTF-8",
+    "delimiter": ",",
+    "rows": 108685,
+    "columns": 20,
+    "malformed_rows_with_missing_label_and_source": 1
+  },
+  "schema": {
+    "subject_column": "subject",
+    "body_column": "body",
+    "label_column": "label",
+    "source_column": "source",
+    "metadata_and_precomputed_columns": [
+      "sender", "sender_domain", "receiver", "receiver_domain", "date",
+      "content_types", "urls", "url_count", "url_length_max", "url_length_avg",
+      "url_subdom_max", "url_subdom_avg", "attachment_count", "has_attachments",
+      "attachment_types", "language"
+    ],
+    "suitable_training_columns_if_used": ["subject", "body"]
+  },
+  "label_verification": {
+    "unique_values": {"0.0": 60650, "1.0": 48034, "NaN": 1},
+    "documented_meaning": "TREC 2005/2006/2007 Spam Track corpora: 0.0 = HAM (legitimate), 1.0 = SPAM (unsolicited bulk spam, not phishing-specific).",
+    "spam_vs_phishing_conflation": true,
+    "label_1_with_phishing_keywords": 3766,
+    "label_1_with_phishing_keywords_pct": 7.84,
+    "label_1_with_classic_spam_keywords": 4652,
+    "label_1_with_classic_spam_keywords_pct": 9.68
+  },
+  "class_distribution": {
+    "benign_ham_0": 60650,
+    "benign_pct": 55.80,
+    "spam_1": 48034,
+    "spam_pct": 44.20,
+    "missing_label": 1,
+    "source_wise": {
+      "trec5": {"0.0": 29929, "1.0": 19654, "total": 49583},
+      "trec6": {"0.0": 11208, "1.0": 3797, "total": 15005},
+      "trec7": {"0.0": 19513, "1.0": 24583, "total": 44096},
+      "MISSING": {"NaN": 1, "total": 1}
+    }
+  },
+  "data_quality": {
+    "missing_values": {
+      "sender": 494, "sender_domain": 494, "receiver": 2371, "receiver_domain": 2371,
+      "subject": 1455, "content_types": 1, "body": 1, "urls": 44633,
+      "attachment_types": 107019, "language": 1, "source": 1, "label": 1
+    },
+    "exact_duplicate_rows": 13,
+    "duplicate_non_empty_subjects": 39089,
+    "duplicate_non_empty_bodies": 5178,
+    "duplicate_subject_body_pairs": 3758,
+    "conflicting_labels_on_identical_subject_body": 0,
+    "empty_bodies": 1,
+    "short_bodies_lt_20_chars": 543,
+    "bodies_with_html_tags": 252,
+    "bodies_with_utf8_replacement_char": 0,
+    "pii_masking_artifacts_present": ["[ORGANIZATION]", "[NAME]", "[FINANCIAL_INFO]", "[PRODUCT]", "[ADDRESS]", "<|SIMBOL|>", "<|EMOJI|>", "<|EMAIL_SEPARATOR|>"]
+  },
+  "leakage_analysis": {
+    "duplicate_subject_body_pairs_requiring_group_dedup": 3758,
+    "top_sender_domain_label_0": {"enron.com": 21660, "gmail.com": 2784, "samba.org": 2604},
+    "top_sender_domain_label_1": {"yahoo.com": 1409, "hotmail.com": 838, "yahoo.co.kr": 565},
+    "recommended_split_if_remediated": "Deduplicate (subject, body) and use StratifiedGroupKFold or group-aware splitting by normalized body/thread hash and source."
+  },
+  "verdict": "NOT SUITABLE",
+  "ready_for_phishing_model_development": false,
+  "verdict_rationale": "All valid rows come from TREC 2005/2006/2007 Spam Track corpora (trec5, trec6, trec7), where label=1 denotes general commercial/bulk spam (e.g., Viagra, loans) rather than phishing. Furthermore, the text contains dataset-specific PII placeholders ([ORGANIZATION], [NAME], <|SIMBOL|>) absent from real user-submitted emails."
+}

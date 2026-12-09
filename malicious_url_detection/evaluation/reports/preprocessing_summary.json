@@ -1,0 +1,40 @@
+{
+  "mendeley": {
+    "initial_rows": 450176,
+    "excluded_ambiguous_or_unknown_labels": 0,
+    "duplicates_removed": 288,
+    "final_rows": 449888,
+    "label_mapping_applied": {
+      "legitimate": 0,
+      "phishing": 1
+    },
+    "class_counts": {
+      "0": 345620,
+      "1": 104268
+    }
+  },
+  "phiusiil": {
+    "initial_rows": 235795,
+    "excluded_ambiguous_or_unknown_labels": 0,
+    "duplicates_removed": 898,
+    "final_rows": 234897,
+    "label_mapping_applied": {
+      "1 (legitimate)": 0,
+      "0 (phishing)": 1
+    },
+    "class_counts": {
+      "0": 134849,
+      "1": 100048
+    }
+  },
+  "combined_before_dedup": 684785,
+  "conflicting_label_urls_removed": 0,
+  "conflicting_label_rows_removed": 0,
+  "cross_dataset_duplicates_removed": 1711,
+  "cross_dataset_domain_overlap_count": 6847,
+  "combined_final_rows": 683074,
+  "combined_class_counts": {
+    "BENIGN (0)": 478801,
+    "PHISHING (1)": 204273
+  }
+}

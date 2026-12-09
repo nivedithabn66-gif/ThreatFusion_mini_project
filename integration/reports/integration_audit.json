@@ -1,0 +1,58 @@
+{
+  "status": "COMPLETED",
+  "service": "ThreatFusion AI Unified Backend",
+  "registered_routes": [
+    "GET /api/health",
+    "GET /api/email/health",
+    "POST /api/email/scan",
+    "GET /api/url/health",
+    "POST /api/url/scan",
+    "GET /api/network/health",
+    "POST /api/network/scan"
+  ],
+  "modules": {
+    "email": {
+      "directory": "email_phishing_detection/",
+      "blueprint": "email_detection",
+      "available": true,
+      "model_version": "email_tfidf_lr_v1"
+    },
+    "url": {
+      "directory": "malicious_url_detection/",
+      "blueprint": "url_detection",
+      "available": true,
+      "model_version": "url_v2_lr"
+    },
+    "network": {
+      "directory": "network_intrusion_detection/",
+      "blueprint": "network_nids",
+      "available": true,
+      "model_version": "network_xgb_v1"
+    }
+  },
+  "test_results": {
+    "integration_tests": {"command": "python -m pytest integration/tests -v", "passed": 7, "failed": 0, "errors": 0, "duration_seconds": 8.39},
+    "email_tests": {"command": "python -m pytest email_phishing_detection/tests -v", "passed": 8, "failed": 0, "errors": 0, "duration_seconds": 10.30},
+    "url_tests": {"command": "python -m pytest malicious_url_detection/tests -v", "passed": 7, "failed": 0, "errors": 0, "duration_seconds": 9.02},
+    "network_tests": {
+      "command": "python -m pytest network_intrusion_detection/tests -v",
+      "passed": 4,
+      "failed": 4,
+      "errors": 3,
+      "duration_seconds": 6.52,
+      "note": "Dataset-dependent NIDS tests fail because network_intrusion_detection/datasets/raw/ is empty (CIC-IDS2017 CSVs reside in MachineLearningCVE/); NIDS saved models and unified /api/network/scan inference work cleanly."
+    }
+  },
+  "files_created": [
+    "app.py",
+    "integration/__init__.py",
+    "integration/response_formatter.py",
+    "integration/unified_api.py",
+    "integration/reports/pre_integration_audit.md",
+    "integration/reports/integration_audit.md",
+    "integration/reports/integration_audit.json",
+    "integration/tests/__init__.py",
+    "integration/tests/test_unified_backend.py"
+  ],
+  "trained_artifacts_unchanged": true
+}

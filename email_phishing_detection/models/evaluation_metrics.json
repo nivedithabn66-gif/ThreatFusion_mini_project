@@ -1,0 +1,370 @@
+{
+  "best_model_name": "Logistic Regression",
+  "model_version": "email_tfidf_lr_v1",
+  "models": {
+    "Logistic Regression": {
+      "hyperparameters": {
+        "ngram_range": [
+          1,
+          1
+        ],
+        "C": 2.0
+      },
+      "validation": {
+        "accuracy": 0.9972549019607844,
+        "precision": 0.9828326180257511,
+        "recall": 0.9870689655172413,
+        "f1_score": 0.9849462365591398,
+        "macro_f1": 0.9917179942234751,
+        "weighted_f1": 0.9972575575520253,
+        "fpr": 0.001725625539257981,
+        "fnr": 0.01293103448275862,
+        "tn": 2314,
+        "fp": 4,
+        "fn": 3,
+        "tp": 229,
+        "confusion_matrix": [
+          [
+            2314,
+            4
+          ],
+          [
+            3,
+            229
+          ]
+        ],
+        "classification_report": {
+          "LEGITIMATE": {
+            "precision": 0.998705222270177,
+            "recall": 0.998274374460742,
+            "f1-score": 0.9984897518878102,
+            "support": 2318.0
+          },
+          "PHISHING": {
+            "precision": 0.9828326180257511,
+            "recall": 0.9870689655172413,
+            "f1-score": 0.9849462365591398,
+            "support": 232.0
+          },
+          "accuracy": 0.9972549019607844,
+          "macro avg": {
+            "precision": 0.990768920147964,
+            "recall": 0.9926716699889917,
+            "f1-score": 0.9917179942234751,
+            "support": 2550.0
+          },
+          "weighted avg": {
+            "precision": 0.9972611265114685,
+            "recall": 0.9972549019607844,
+            "f1-score": 0.9972575575520253,
+            "support": 2550.0
+          }
+        },
+        "roc_auc": 0.9998475201570916,
+        "pr_auc": 0.9987328501027695
+      },
+      "test": {
+        "accuracy": 0.9976507439310884,
+        "precision": 0.9870689655172413,
+        "recall": 0.9870689655172413,
+        "f1_score": 0.9870689655172413,
+        "macro_f1": 0.9928884879265794,
+        "weighted_f1": 0.9976507439310884,
+        "fpr": 0.0012919896640826874,
+        "fnr": 0.01293103448275862,
+        "tn": 2319,
+        "fp": 3,
+        "fn": 3,
+        "tp": 229,
+        "confusion_matrix": [
+          [
+            2319,
+            3
+          ],
+          [
+            3,
+            229
+          ]
+        ],
+        "classification_report": {
+          "LEGITIMATE": {
+            "precision": 0.9987080103359173,
+            "recall": 0.9987080103359173,
+            "f1-score": 0.9987080103359173,
+            "support": 2322.0
+          },
+          "PHISHING": {
+            "precision": 0.9870689655172413,
+            "recall": 0.9870689655172413,
+            "f1-score": 0.9870689655172413,
+            "support": 232.0
+          },
+          "accuracy": 0.9976507439310884,
+          "macro avg": {
+            "precision": 0.9928884879265794,
+            "recall": 0.9928884879265794,
+            "f1-score": 0.9928884879265794,
+            "support": 2554.0
+          },
+          "weighted avg": {
+            "precision": 0.9976507439310884,
+            "recall": 0.9976507439310884,
+            "f1-score": 0.9976507439310884,
+            "support": 2554.0
+          }
+        },
+        "roc_auc": 0.999881196352728,
+        "pr_auc": 0.9988738430498486
+      }
+    },
+    "Multinomial Naive Bayes": {
+      "hyperparameters": {
+        "ngram_range": [
+          1,
+          2
+        ],
+        "alpha": 0.5
+      },
+      "validation": {
+        "accuracy": 0.9949019607843137,
+        "precision": 0.9659574468085106,
+        "recall": 0.978448275862069,
+        "f1_score": 0.9721627408993576,
+        "macro_f1": 0.9846783918181226,
+        "weighted_f1": 0.9949166850795123,
+        "fpr": 0.003451251078515962,
+        "fnr": 0.021551724137931036,
+        "tn": 2310,
+        "fp": 8,
+        "fn": 5,
+        "tp": 227,
+        "confusion_matrix": [
+          [
+            2310,
+            8
+          ],
+          [
+            5,
+            227
+          ]
+        ],
+        "classification_report": {
+          "LEGITIMATE": {
+            "precision": 0.9978401727861771,
+            "recall": 0.996548748921484,
+            "f1-score": 0.9971940427368875,
+            "support": 2318.0
+          },
+          "PHISHING": {
+            "precision": 0.9659574468085106,
+            "recall": 0.978448275862069,
+            "f1-score": 0.9721627408993576,
+            "support": 232.0
+          },
+          "accuracy": 0.9949019607843137,
+          "macro avg": {
+            "precision": 0.9818988097973438,
+            "recall": 0.9874985123917766,
+            "f1-score": 0.9846783918181226,
+            "support": 2550.0
+          },
+          "weighted avg": {
+            "precision": 0.9949394698736991,
+            "recall": 0.9949019607843137,
+            "f1-score": 0.9949166850795123,
+            "support": 2550.0
+          }
+        },
+        "roc_auc": 0.9984621849989588,
+        "pr_auc": 0.9953196888879949
+      },
+      "test": {
+        "accuracy": 0.9960845732184808,
+        "precision": 0.9826086956521739,
+        "recall": 0.9741379310344828,
+        "f1_score": 0.9783549783549783,
+        "macro_f1": 0.9881012946015097,
+        "weighted_f1": 0.9960769410209502,
+        "fpr": 0.0017226528854435831,
+        "fnr": 0.02586206896551724,
+        "tn": 2318,
+        "fp": 4,
+        "fn": 6,
+        "tp": 226,
+        "confusion_matrix": [
+          [
+            2318,
+            4
+          ],
+          [
+            6,
+            226
+          ]
+        ],
+        "classification_report": {
+          "LEGITIMATE": {
+            "precision": 0.9974182444061962,
+            "recall": 0.9982773471145564,
+            "f1-score": 0.9978476108480413,
+            "support": 2322.0
+          },
+          "PHISHING": {
+            "precision": 0.9826086956521739,
+            "recall": 0.9741379310344828,
+            "f1-score": 0.9783549783549783,
+            "support": 232.0
+          },
+          "accuracy": 0.9960845732184808,
+          "macro avg": {
+            "precision": 0.990013470029185,
+            "recall": 0.9862076390745196,
+            "f1-score": 0.9881012946015097,
+            "support": 2554.0
+          },
+          "weighted avg": {
+            "precision": 0.9960729760777182,
+            "recall": 0.9960845732184808,
+            "f1-score": 0.9960769410209502,
+            "support": 2554.0
+          }
+        },
+        "roc_auc": 0.9995581989367074,
+        "pr_auc": 0.9966632789419616
+      }
+    }
+  },
+  "tuning_log": [
+    {
+      "model": "Logistic Regression",
+      "ngram_range": [
+        1,
+        1
+      ],
+      "C": 0.5,
+      "val_macro_f1": 0.9859381462248977,
+      "val_pr_auc": 0.998031489131165,
+      "val_recall": 0.9870689655172413
+    },
+    {
+      "model": "Logistic Regression",
+      "ngram_range": [
+        1,
+        1
+      ],
+      "C": 1.0,
+      "val_macro_f1": 0.9882367919932686,
+      "val_pr_auc": 0.9984424064286546,
+      "val_recall": 0.9870689655172413
+    },
+    {
+      "model": "Logistic Regression",
+      "ngram_range": [
+        1,
+        1
+      ],
+      "C": 2.0,
+      "val_macro_f1": 0.9917179942234751,
+      "val_pr_auc": 0.9987328501027695,
+      "val_recall": 0.9870689655172413
+    },
+    {
+      "model": "Multinomial Naive Bayes",
+      "ngram_range": [
+        1,
+        1
+      ],
+      "alpha": 0.1,
+      "val_macro_f1": 0.9834679667544053,
+      "val_pr_auc": 0.995523454596609,
+      "val_recall": 0.9741379310344828
+    },
+    {
+      "model": "Multinomial Naive Bayes",
+      "ngram_range": [
+        1,
+        1
+      ],
+      "alpha": 0.5,
+      "val_macro_f1": 0.966897303752937,
+      "val_pr_auc": 0.9905302667532856,
+      "val_recall": 0.9051724137931034
+    },
+    {
+      "model": "Multinomial Naive Bayes",
+      "ngram_range": [
+        1,
+        1
+      ],
+      "alpha": 1.0,
+      "val_macro_f1": 0.8878188852059423,
+      "val_pr_auc": 0.9819390781278808,
+      "val_recall": 0.6681034482758621
+    },
+    {
+      "model": "Logistic Regression",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "C": 0.5,
+      "val_macro_f1": 0.9871345560321044,
+      "val_pr_auc": 0.9982754783604496,
+      "val_recall": 0.9913793103448276
+    },
+    {
+      "model": "Logistic Regression",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "C": 1.0,
+      "val_macro_f1": 0.987085272652685,
+      "val_pr_auc": 0.9985931729219388,
+      "val_recall": 0.9870689655172413
+    },
+    {
+      "model": "Logistic Regression",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "C": 2.0,
+      "val_macro_f1": 0.9882367919932686,
+      "val_pr_auc": 0.9988141930115871,
+      "val_recall": 0.9870689655172413
+    },
+    {
+      "model": "Multinomial Naive Bayes",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "alpha": 0.1,
+      "val_macro_f1": 0.9826544063929736,
+      "val_pr_auc": 0.9954151321925666,
+      "val_recall": 0.9956896551724138
+    },
+    {
+      "model": "Multinomial Naive Bayes",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "alpha": 0.5,
+      "val_macro_f1": 0.9846783918181226,
+      "val_pr_auc": 0.9953196888879949,
+      "val_recall": 0.978448275862069
+    },
+    {
+      "model": "Multinomial Naive Bayes",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "alpha": 1.0,
+      "val_macro_f1": 0.9844382197323374,
+      "val_pr_auc": 0.9946417993249997,
+      "val_recall": 0.9612068965517241
+    }
+  ]
+}

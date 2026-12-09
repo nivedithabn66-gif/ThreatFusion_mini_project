@@ -1,0 +1,160 @@
+{
+  "datasets": {
+    "Nazario.csv": {
+      "download_meta": {
+        "source_url": "https://zenodo.org/api/records/8339691/files/Nazario.csv/content",
+        "expected_size": 7811841,
+        "actual_size": 7811841,
+        "expected_md5": "4022d055bb7cf8602f30f768f652e91e",
+        "actual_md5": "4022d055bb7cf8602f30f768f652e91e",
+        "checksum_match": true
+      },
+      "rows": 1565,
+      "cols": 9,
+      "columns": {
+        "sender": "str",
+        "receiver": "str",
+        "date": "str",
+        "subject": "str",
+        "body": "str",
+        "urls": "int64",
+        "label": "int64"
+      },
+      "missing_values": {
+        "sender": 0,
+        "receiver": 96,
+        "date": 1,
+        "subject": 4,
+        "body": 0,
+        "urls": 0,
+        "label": 0
+      },
+      "label_distribution": {
+        "1": 1565
+      },
+      "exact_duplicate_rows": 0,
+      "duplicate_subject_body": 1,
+      "conflicting_subject_body_labels": 0,
+      "empty_subject": 4,
+      "empty_body": 2,
+      "label_samples": {
+        "1": [
+          {
+            "subject": "DON'T DELETE THIS MESSAGE -- FOLDER INTERNAL DATA",
+            "body_preview": "This text is part of the internal format of your mail folder, and is not a real message.  It is created automatically by the mail system software. If deleted, i"
+          },
+          {
+            "subject": "Verify Your Account",
+            "body_preview": "Business with  \t\t\t\t\t\t\t\tcPanel & WHM \t\t\t\t\t\t\t\tDear client, Our Technical  \t\t\t\t\t\t\t\tServices Department are carrying out a planned  \t\t\t\t\t\t\t\tsoftware upgrade. Please"
+          },
+          {
+            "subject": "Helpdesk Mailbox Alert!!!",
+            "body_preview": "Your two incoming mails were placed on pending status due to the recent upgrade in our database, In order to receive the messages kindly click: HERE Login with "
+          }
+        ]
+      },
+      "label_1_keyword_stats": {
+        "label_1_count": 1565,
+        "phishing_kw_count": 1137,
+        "phishing_kw_pct": 72.65,
+        "spam_kw_count": 0,
+        "spam_kw_pct": 0.0
+      },
+      "mbox_folder_internal_artifacts": 2
+    },
+    "Enron.csv": {
+      "download_meta": {
+        "source_url": "https://zenodo.org/api/records/8339691/files/Enron.csv/content",
+        "expected_size": 44837129,
+        "actual_size": 44837129,
+        "expected_md5": "10489e0fdcc8af6fe62135c689367d40",
+        "actual_md5": "10489e0fdcc8af6fe62135c689367d40",
+        "checksum_match": true
+      },
+      "rows": 29767,
+      "cols": 5,
+      "columns": {
+        "subject": "str",
+        "body": "str",
+        "label": "int64"
+      },
+      "missing_values": {
+        "subject": 198,
+        "body": 0,
+        "label": 0
+      },
+      "label_distribution": {
+        "0": 15791,
+        "1": 13976
+      },
+      "exact_duplicate_rows": 0,
+      "duplicate_subject_body": 22,
+      "conflicting_subject_body_labels": 0,
+      "empty_subject": 198,
+      "empty_body": 0,
+      "label_samples": {
+        "0": [
+          {
+            "subject": "hpl nom for may 25 , 2001",
+            "body_preview": "( see attached file : hplno 525 . xls ) - hplno 525 . xls"
+          },
+          {
+            "subject": "re : nom / actual vols for 24 th",
+            "body_preview": "- - - - - - - - - - - - - - - - - - - - - - forwarded by sabrae zajac / hou / ect on 05 / 30 / 2001 12 : 07 pm - - - - - - - - - - - - - - - - - - - - - - - - -"
+          },
+          {
+            "subject": "enron actuals for march 30 - april 1 , 201",
+            "body_preview": "estimated actuals march 30 , 2001 no flow march 31 , 2001 no flow april 1 , 2001 teco tap 35 . 000 when i receive the actuals from duke i will forward them to y"
+          }
+        ],
+        "1": [
+          {
+            "subject": "d - link dwl - g 510 802 . 11 g wireless pci lan adapter @ $ 39 . 85",
+            "body_preview": "$ 39 . 85 dwl - g 510 high speed 2 . 4 ghz ( 802 . 11 g ) wireless pci lan adapter ieee 802 . 11 g standardupto 54 mbpsoperating frequency range - 2 . 4 ghz \" i"
+          },
+          {
+            "subject": "indemand payperview movies , sports and more",
+            "body_preview": "wed , 15 sep 2004 11 : 33 : 14 + 0500 hi cable tv subscriber these per - per - view filters lets you get your pay - per - view , mature channels , movie channel"
+          },
+          {
+            "subject": "want to lose up to 19 % weight . try adipren !",
+            "body_preview": "hello , here ' s a special offer for you . . . you want to lose weight ? the most powerful weightloss is now available without prescription . all natural adipre"
+          }
+        ]
+      },
+      "label_1_keyword_stats": {
+        "label_1_count": 13976,
+        "phishing_kw_count": 2219,
+        "phishing_kw_pct": 15.88,
+        "spam_kw_count": 1838,
+        "spam_kw_pct": 13.15
+      }
+    }
+  },
+  "compatibility": {
+    "common_columns": [
+      "body",
+      "label",
+      "subject"
+    ],
+    "nazario_only_columns": [
+      "date",
+      "receiver",
+      "sender",
+      "urls"
+    ],
+    "enron_only_columns": [],
+    "cross_dataset_subject_body_overlap": 0
+  },
+  "label_semantics": {
+    "Nazario.csv": {
+      "label_1": "PHISHING (1,565 rows, 0% classic spam keywords, 72.65% phishing keywords; 1 mbox internal folder artifact to drop)"
+    },
+    "Enron.csv": {
+      "label_0": "LEGITIMATE (15,791 Enron corporate ham emails)",
+      "label_1": "SPAM (13,976 unsolicited commercial spam emails from enron-spam - MUST BE EXCLUDED for phishing-vs-legitimate classification)"
+    }
+  },
+  "verdict": "READY WITH LIMITATIONS",
+  "ready_for_preprocessing": true
+}

@@ -1,0 +1,18 @@
+{
+  "status": "COMPLETED",
+  "root_cause": "network_intrusion_detection/src/config.py hardcoded RAW_DATA_DIR = DATASETS_DIR / 'raw', which did not exist; the 8 CIC-IDS2017 CSV files reside in MachineLearningCVE/ at the project root.",
+  "files_modified": [
+    "network_intrusion_detection/src/config.py"
+  ],
+  "fix_implemented": "Added centralized resolve_raw_data_dir() in network_intrusion_detection/src/config.py checking datasets/raw/, datasets/MachineLearningCVE/, and MODULE_DIR.parent / 'MachineLearningCVE' in order without moving/duplicating datasets or hardcoding machine-specific paths.",
+  "test_results_before": {
+    "network_tests": {"passed": 4, "failed": 4, "errors": 3, "duration_seconds": 5.41}
+  },
+  "test_results_after": {
+    "network_tests": {"command": "python -m pytest network_intrusion_detection/tests -v", "passed": 11, "failed": 0, "errors": 0, "duration_seconds": 29.20},
+    "email_tests": {"command": "python -m pytest email_phishing_detection/tests -v", "passed": 8, "failed": 0, "errors": 0, "duration_seconds": 17.91},
+    "url_tests": {"command": "python -m pytest malicious_url_detection/tests -v", "passed": 7, "failed": 0, "errors": 0, "duration_seconds": 8.52},
+    "integration_tests": {"command": "python -m pytest integration/tests -v", "passed": 7, "failed": 0, "errors": 0, "duration_seconds": 3.93}
+  },
+  "artifacts_and_reports_unchanged": true
+}

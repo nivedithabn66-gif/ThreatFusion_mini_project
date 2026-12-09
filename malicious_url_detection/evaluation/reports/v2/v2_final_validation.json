@@ -1,0 +1,165 @@
+{
+  "model_identity": {
+    "experiment": "Exp_C_NoWwwRegularized37",
+    "algorithm": "Logistic Regression",
+    "model_version": "url_v2_lr",
+    "n_features": 37,
+    "excluded_from_v1": [
+      "has_www"
+    ]
+  },
+  "artifact_validation": {
+    "fresh_process_load": "PASSED",
+    "feature_count_matches": true,
+    "feature_order_matches_extractor": true,
+    "pipeline_steps": [
+      "imputer",
+      "scaler",
+      "clf"
+    ]
+  },
+  "inference_tests": [
+    {
+      "case": "github_non_www_https",
+      "expected": "BENIGN",
+      "url": "https://github.com/scikit-learn/scikit-learn",
+      "output": {
+        "module": "url",
+        "prediction": "BENIGN",
+        "risk_score": 16.62,
+        "confidence": 0.8338,
+        "reasons": [
+          "No strong phishing indicators detected"
+        ],
+        "model_version": "url_v2_lr"
+      }
+    },
+    {
+      "case": "python_docs_non_www_https",
+      "expected": "BENIGN",
+      "url": "https://docs.python.org/3/",
+      "output": {
+        "module": "url",
+        "prediction": "BENIGN",
+        "risk_score": 31.28,
+        "confidence": 0.6872,
+        "reasons": [
+          "No strong phishing indicators detected"
+        ],
+        "model_version": "url_v2_lr"
+      }
+    },
+    {
+      "case": "heldout_benign_non_www_deep_path",
+      "expected": "BENIGN",
+      "url": "https://muse.jhu.edu/journals/theatre_topics/",
+      "output": {
+        "module": "url",
+        "prediction": "BENIGN",
+        "risk_score": 0.53,
+        "confidence": 0.9947,
+        "reasons": [
+          "No strong phishing indicators detected"
+        ],
+        "model_version": "url_v2_lr"
+      }
+    },
+    {
+      "case": "heldout_benign_with_query",
+      "expected": "BENIGN",
+      "url": "https://www.arashian.com/index.php?topic=3803.0",
+      "output": {
+        "module": "url",
+        "prediction": "BENIGN",
+        "risk_score": 3.81,
+        "confidence": 0.9619,
+        "reasons": [
+          "No strong phishing indicators detected"
+        ],
+        "model_version": "url_v2_lr"
+      }
+    },
+    {
+      "case": "heldout_https_phishing",
+      "expected": "PHISHING",
+      "url": "https://sercure-pagealert.cf/?checkpoint=facebook.com/standart",
+      "output": {
+        "module": "url",
+        "prediction": "PHISHING",
+        "risk_score": 99.94,
+        "confidence": 0.9994,
+        "reasons": [
+          "Contains sensitive brand name in URL string",
+          "Uses a high-risk top-level domain"
+        ],
+        "model_version": "url_v2_lr"
+      }
+    },
+    {
+      "case": "heldout_non_https_phishing",
+      "expected": "PHISHING",
+      "url": "http://acornpresscanada.com/x487kjfdsd9274r98yuofiwo5uodjld2/chase-home/verification-card.php?https://chaseonline.chase.com/Logon.aspx?LOB=RBGLogon",
+      "output": {
+        "module": "url",
+        "prediction": "PHISHING",
+        "risk_score": 100.0,
+        "confidence": 1.0,
+        "reasons": [
+          "Unusually long URL (147 characters)",
+          "Contains 1 suspicious phishing keyword(s)",
+          "Contains sensitive brand name in URL string",
+          "Non-HTTPS scheme"
+        ],
+        "model_version": "url_v2_lr"
+      }
+    }
+  ],
+  "api_contract_tests": {
+    "health": {
+      "status_code": 200,
+      "body": {
+        "best_model": "Logistic Regression",
+        "model_version": "url_v2_lr",
+        "module": "url",
+        "n_features": 37,
+        "status": "healthy"
+      }
+    },
+    "scan_docs_python": {
+      "status_code": 200,
+      "body": {
+        "confidence": 0.6872,
+        "model_version": "url_v2_lr",
+        "module": "url",
+        "prediction": "BENIGN",
+        "reasons": [
+          "No strong phishing indicators detected"
+        ],
+        "risk_score": 31.28
+      }
+    },
+    "scan_non_https_phish": {
+      "status_code": 200,
+      "body": {
+        "confidence": 1.0,
+        "model_version": "url_v2_lr",
+        "module": "url",
+        "prediction": "PHISHING",
+        "reasons": [
+          "Unusually long URL (147 characters)",
+          "Contains 1 suspicious phishing keyword(s)",
+          "Contains sensitive brand name in URL string",
+          "Non-HTTPS scheme"
+        ],
+        "risk_score": 100.0
+      }
+    },
+    "scan_empty_error": {
+      "status_code": 400,
+      "body": {
+        "error": "URL input cannot be empty.",
+        "module": "url"
+      }
+    }
+  }
+}

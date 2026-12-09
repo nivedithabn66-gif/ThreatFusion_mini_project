@@ -1,0 +1,12 @@
+{
+  "vectorizer": "TfidfVectorizer",
+  "ngram_range": [
+    1,
+    1
+  ],
+  "min_df": 2,
+  "max_df": 0.95,
+  "max_features": 30000,
+  "sublinear_tf": true,
+  "vocab_size": 30000
+}

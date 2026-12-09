@@ -1,0 +1,603 @@
+{
+  "audit_runtime_seconds": 422.83,
+  "phase1_split_audit": {
+    "total_rows": 683074,
+    "actual_split_counts": {
+      "train": 478768,
+      "validation": 93447,
+      "test": 110859
+    },
+    "actual_split_proportions_pct": {
+      "train": 70.09,
+      "validation": 13.68,
+      "test": 16.23
+    },
+    "why_proportions_differ_from_exact_70_15_15": "split_domain_aware() stratifies and splits UNIQUE DOMAIN GROUPS (70%/15%/15% of domains) rather than individual rows. Because URLs per domain follow a heavy-tailed distribution (max=12,687 URLs in a single domain, median=1.0), assigning whole domains atomically causes slight row-count variance (~70.09% / 13.68% / 16.23%).",
+    "domain_counts_per_split": {
+      "train_unique_domains": 262359,
+      "val_unique_domains": 56221,
+      "test_unique_domains": 56220
+    },
+    "domain_overlap": {
+      "train_validation": 0,
+      "train_test": 0,
+      "validation_test": 0
+    },
+    "exact_url_overlap": {
+      "train_validation": 0,
+      "train_test": 0,
+      "validation_test": 0
+    },
+    "no_domain_group_divided_between_splits": true,
+    "split_info": {
+      "method": "Domain-grouped stratified split (zero domain overlap)",
+      "train_rows": 478768,
+      "val_rows": 93447,
+      "test_rows": 110859,
+      "train_phishing_pct": 29.71,
+      "val_phishing_pct": 32.5,
+      "test_phishing_pct": 28.55,
+      "domain_overlap_train_test": 1,
+      "domain_overlap_train_val": 0
+    }
+  },
+  "phase2_cross_dataset": {
+    "experiment_a_mendeley_to_phiusiil": {
+      "Logistic Regression": {
+        "accuracy": 0.9903,
+        "precision": 1.0,
+        "recall": 0.9775,
+        "macro_f1": 0.9901,
+        "roc_auc": 0.9942,
+        "pr_auc": 0.996,
+        "fpr": 0.0,
+        "fnr": 0.0225,
+        "confusion_matrix": [
+          [
+            133180,
+            1
+          ],
+          [
+            2252,
+            97753
+          ]
+        ]
+      },
+      "Random Forest": {
+        "accuracy": 0.9842,
+        "precision": 1.0,
+        "recall": 0.9633,
+        "macro_f1": 0.9838,
+        "roc_auc": 0.9949,
+        "pr_auc": 0.9962,
+        "fpr": 0.0,
+        "fnr": 0.0367,
+        "confusion_matrix": [
+          [
+            133177,
+            4
+          ],
+          [
+            3674,
+            96331
+          ]
+        ]
+      },
+      "XGBoost": {
+        "accuracy": 0.9842,
+        "precision": 0.9997,
+        "recall": 0.9635,
+        "macro_f1": 0.9838,
+        "roc_auc": 0.9913,
+        "pr_auc": 0.9936,
+        "fpr": 0.0002,
+        "fnr": 0.0365,
+        "confusion_matrix": [
+          [
+            133156,
+            25
+          ],
+          [
+            3654,
+            96351
+          ]
+        ]
+      }
+    },
+    "experiment_b_phiusiil_to_mendeley": {
+      "Logistic Regression": {
+        "accuracy": 0.3352,
+        "precision": 0.2584,
+        "recall": 0.9991,
+        "macro_f1": 0.3242,
+        "roc_auc": 0.904,
+        "pr_auc": 0.6659,
+        "fpr": 0.8651,
+        "fnr": 0.0009,
+        "confusion_matrix": [
+          [
+            46631,
+            298989
+          ],
+          [
+            91,
+            104177
+          ]
+        ]
+      },
+      "Random Forest": {
+        "accuracy": 0.3344,
+        "precision": 0.2582,
+        "recall": 0.9991,
+        "macro_f1": 0.3231,
+        "roc_auc": 0.6784,
+        "pr_auc": 0.3213,
+        "fpr": 0.8662,
+        "fnr": 0.0009,
+        "confusion_matrix": [
+          [
+            46250,
+            299370
+          ],
+          [
+            91,
+            104177
+          ]
+        ]
+      },
+      "XGBoost": {
+        "accuracy": 0.3336,
+        "precision": 0.2579,
+        "recall": 0.9991,
+        "macro_f1": 0.3223,
+        "roc_auc": 0.9958,
+        "pr_auc": 0.9941,
+        "fpr": 0.8671,
+        "fnr": 0.0009,
+        "confusion_matrix": [
+          [
+            45922,
+            299698
+          ],
+          [
+            91,
+            104177
+          ]
+        ]
+      }
+    },
+    "experiment_c_combined_domain_grouped": {
+      "Logistic Regression": {
+        "accuracy": 0.9951,
+        "precision": 0.9944,
+        "recall": 0.9883,
+        "macro_f1": 0.994,
+        "roc_auc": 0.9972,
+        "pr_auc": 0.9962,
+        "fpr": 0.0022,
+        "fnr": 0.0117,
+        "confusion_matrix": [
+          [
+            79039,
+            175
+          ],
+          [
+            371,
+            31274
+          ]
+        ]
+      },
+      "Random Forest": {
+        "accuracy": 0.9957,
+        "precision": 0.9956,
+        "recall": 0.9893,
+        "macro_f1": 0.9947,
+        "roc_auc": 0.998,
+        "pr_auc": 0.9972,
+        "fpr": 0.0018,
+        "fnr": 0.0107,
+        "confusion_matrix": [
+          [
+            79075,
+            139
+          ],
+          [
+            339,
+            31306
+          ]
+        ]
+      },
+      "XGBoost": {
+        "accuracy": 0.9951,
+        "precision": 0.9945,
+        "recall": 0.9883,
+        "macro_f1": 0.994,
+        "roc_auc": 0.9984,
+        "pr_auc": 0.9978,
+        "fpr": 0.0022,
+        "fnr": 0.0117,
+        "confusion_matrix": [
+          [
+            79041,
+            173
+          ],
+          [
+            369,
+            31276
+          ]
+        ]
+      }
+    }
+  },
+  "phase3_feature_bias_and_ablation": {
+    "saved_xgboost_feature_importances": {
+      "is_https": 0.675497,
+      "has_www": 0.204856,
+      "num_subdomains": 0.023672,
+      "has_suspicious_tld": 0.019749,
+      "suspicious_keyword_count": 0.010269,
+      "hostname_to_url_ratio": 0.007796,
+      "url_length": 0.007354,
+      "tld_length": 0.004737,
+      "num_double_slashes": 0.003765,
+      "num_dots": 0.003627,
+      "num_at_symbols": 0.003619,
+      "num_letters": 0.003059,
+      "hostname_entropy": 0.002923,
+      "max_token_length": 0.002867,
+      "num_equal_signs": 0.002293,
+      "path_length": 0.002258,
+      "digit_ratio": 0.002194,
+      "sensitive_brand_count": 0.002088,
+      "num_digits": 0.001996,
+      "letter_ratio": 0.001797,
+      "path_to_url_ratio": 0.001623,
+      "fragment_length": 0.001572,
+      "num_hyphens": 0.001421,
+      "num_slashes": 0.001367,
+      "special_char_ratio": 0.001162,
+      "hostname_length": 0.0009,
+      "has_punycode": 0.000831,
+      "num_underscores": 0.000765,
+      "num_percent_signs": 0.000735,
+      "num_special_chars": 0.000634,
+      "query_length": 0.000609,
+      "char_continuation_rate": 0.000591,
+      "has_shortener": 0.000419,
+      "num_question_marks": 0.000403,
+      "url_entropy": 0.000301,
+      "num_ampersands": 0.000248,
+      "has_ip_hostname": 0.0,
+      "has_port": 0.0
+    },
+    "dataset_specific_feature_bias": {
+      "mendeley": {
+        "pearson_corr_with_phishing": {
+          "is_https": -0.9594,
+          "has_www": -0.9099,
+          "url_length": 0.086,
+          "num_dots": -0.0501,
+          "suspicious_keyword_count": 0.3313,
+          "has_ip_hostname": 0.1713,
+          "hostname_length": -0.0926,
+          "num_subdomains": -0.4886,
+          "has_suspicious_tld": 0.2233
+        },
+        "class_means": {
+          "is_https": {
+            "benign_mean": 0.9999,
+            "phishing_mean": 0.062
+          },
+          "has_www": {
+            "benign_mean": 0.998,
+            "phishing_mean": 0.1305
+          },
+          "url_length": {
+            "benign_mean": 58.3625,
+            "phishing_mean": 66.0265
+          },
+          "num_dots": {
+            "benign_mean": 2.6525,
+            "phishing_mean": 2.5166
+          },
+          "suspicious_keyword_count": {
+            "benign_mean": 0.0077,
+            "phishing_mean": 0.2695
+          },
+          "has_ip_hostname": {
+            "benign_mean": 0.0,
+            "phishing_mean": 0.0379
+          },
+          "hostname_length": {
+            "benign_mean": 19.6176,
+            "phishing_mean": 18.15
+          },
+          "num_subdomains": {
+            "benign_mean": 1.2838,
+            "phishing_mean": 0.5069
+          },
+          "has_suspicious_tld": {
+            "benign_mean": 0.0042,
+            "phishing_mean": 0.0823
+          }
+        }
+      },
+      "phiusiil": {
+        "pearson_corr_with_phishing": {
+          "is_https": -0.6141,
+          "has_www": -0.6671,
+          "url_length": 0.2235,
+          "num_dots": 0.1193,
+          "suspicious_keyword_count": 0.1901,
+          "has_ip_hostname": 0.0588,
+          "hostname_length": 0.2804,
+          "num_subdomains": -0.0047,
+          "has_suspicious_tld": 0.2549
+        },
+        "class_means": {
+          "is_https": {
+            "benign_mean": 1.0,
+            "phishing_mean": 0.4854
+          },
+          "has_www": {
+            "benign_mean": 1.0,
+            "phishing_mean": 0.4159
+          },
+          "url_length": {
+            "benign_mean": 27.2505,
+            "phishing_mean": 45.9497
+          },
+          "num_dots": {
+            "benign_mean": 2.1621,
+            "phishing_mean": 2.3851
+          },
+          "suspicious_keyword_count": {
+            "benign_mean": 0.0022,
+            "phishing_mean": 0.1002
+          },
+          "has_ip_hostname": {
+            "benign_mean": 0.0,
+            "phishing_mean": 0.006
+          },
+          "hostname_length": {
+            "benign_mean": 19.2505,
+            "phishing_mean": 24.4187
+          },
+          "num_subdomains": {
+            "benign_mean": 1.1621,
+            "phishing_mean": 1.1563
+          },
+          "has_suspicious_tld": {
+            "benign_mean": 0.0128,
+            "phishing_mean": 0.143
+          }
+        }
+      }
+    },
+    "ablation_experiment": {
+      "excluded_features": [
+        "is_https",
+        "has_www"
+      ],
+      "remaining_feature_count": 36,
+      "experiment_a_ablated_mendeley_to_phiusiil": {
+        "Logistic Regression": {
+          "accuracy": 0.852,
+          "precision": 0.982,
+          "recall": 0.6671,
+          "macro_f1": 0.8394,
+          "roc_auc": 0.9393,
+          "pr_auc": 0.9446,
+          "fpr": 0.0092,
+          "fnr": 0.3329,
+          "confusion_matrix": [
+            [
+              131957,
+              1224
+            ],
+            [
+              33289,
+              66716
+            ]
+          ]
+        },
+        "Random Forest": {
+          "accuracy": 0.9053,
+          "precision": 0.9885,
+          "recall": 0.7884,
+          "macro_f1": 0.9001,
+          "roc_auc": 0.9838,
+          "pr_auc": 0.9836,
+          "fpr": 0.0069,
+          "fnr": 0.2116,
+          "confusion_matrix": [
+            [
+              132262,
+              919
+            ],
+            [
+              21161,
+              78844
+            ]
+          ]
+        },
+        "XGBoost": {
+          "accuracy": 0.9319,
+          "precision": 0.9931,
+          "recall": 0.8472,
+          "macro_f1": 0.9289,
+          "roc_auc": 0.9833,
+          "pr_auc": 0.9846,
+          "fpr": 0.0044,
+          "fnr": 0.1528,
+          "confusion_matrix": [
+            [
+              132589,
+              592
+            ],
+            [
+              15282,
+              84723
+            ]
+          ]
+        }
+      },
+      "experiment_b_ablated_phiusiil_to_mendeley": {
+        "Logistic Regression": {
+          "accuracy": 0.3214,
+          "precision": 0.2541,
+          "recall": 0.9964,
+          "macro_f1": 0.3077,
+          "roc_auc": 0.542,
+          "pr_auc": 0.2475,
+          "fpr": 0.8823,
+          "fnr": 0.0036,
+          "confusion_matrix": [
+            [
+              40685,
+              304935
+            ],
+            [
+              380,
+              103888
+            ]
+          ]
+        },
+        "Random Forest": {
+          "accuracy": 0.3215,
+          "precision": 0.2544,
+          "recall": 0.9986,
+          "macro_f1": 0.3077,
+          "roc_auc": 0.5169,
+          "pr_auc": 0.2366,
+          "fpr": 0.8827,
+          "fnr": 0.0014,
+          "confusion_matrix": [
+            [
+              40530,
+              305090
+            ],
+            [
+              148,
+              104120
+            ]
+          ]
+        },
+        "XGBoost": {
+          "accuracy": 0.3217,
+          "precision": 0.2545,
+          "recall": 0.9986,
+          "macro_f1": 0.3079,
+          "roc_auc": 0.7863,
+          "pr_auc": 0.6204,
+          "fpr": 0.8825,
+          "fnr": 0.0014,
+          "confusion_matrix": [
+            [
+              40602,
+              305018
+            ],
+            [
+              151,
+              104117
+            ]
+          ]
+        }
+      },
+      "experiment_c_ablated_combined_domain_split": {
+        "Logistic Regression": {
+          "accuracy": 0.9383,
+          "precision": 0.8799,
+          "recall": 0.9076,
+          "macro_f1": 0.925,
+          "roc_auc": 0.9737,
+          "pr_auc": 0.9598,
+          "fpr": 0.0495,
+          "fnr": 0.0924,
+          "confusion_matrix": [
+            [
+              75295,
+              3919
+            ],
+            [
+              2925,
+              28720
+            ]
+          ]
+        },
+        "Random Forest": {
+          "accuracy": 0.9658,
+          "precision": 0.9447,
+          "recall": 0.9347,
+          "macro_f1": 0.9579,
+          "roc_auc": 0.9869,
+          "pr_auc": 0.9791,
+          "fpr": 0.0218,
+          "fnr": 0.0653,
+          "confusion_matrix": [
+            [
+              77484,
+              1730
+            ],
+            [
+              2066,
+              29579
+            ]
+          ]
+        },
+        "XGBoost": {
+          "accuracy": 0.9663,
+          "precision": 0.9293,
+          "recall": 0.9545,
+          "macro_f1": 0.959,
+          "roc_auc": 0.9909,
+          "pr_auc": 0.9846,
+          "fpr": 0.029,
+          "fnr": 0.0455,
+          "confusion_matrix": [
+            [
+              76915,
+              2299
+            ],
+            [
+              1440,
+              30205
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "phase4_label_and_source_audit": {
+    "mendeley_label_verification": {
+      "legitimate_maps_to": 0,
+      "legitimate_samples": [
+        "https://www.google.com",
+        "https://www.youtube.com",
+        "https://www.facebook.com"
+      ],
+      "phishing_maps_to": 1,
+      "phishing_samples": []
+    },
+    "phiusiil_label_verification": {
+      "1_maps_to_BENIGN_0_samples": [
+        "https://www.southbankmosaics.com",
+        "https://www.uni-mainz.de",
+        "https://www.voicefmradio.co.uk"
+      ],
+      "0_maps_to_PHISHING_1_samples": [
+        "http://www.teramill.com",
+        "http://www.f0519141.xsph.ru",
+        "http://www.shprakserf.gq"
+      ]
+    },
+    "domain_extraction_checks": {
+      "https://www.google.com/search?q=1": "google.com",
+      "http://sub.domain.example.co.uk:8080/login": "sub.domain.example.co.uk",
+      "http://192.168.1.1/admin": "192.168.1.1",
+      "http://bad[host/test": ""
+    },
+    "phiusiil_precomputed_website_features_in_model": [],
+    "all_38_features_offline_computable": true
+  }
+}

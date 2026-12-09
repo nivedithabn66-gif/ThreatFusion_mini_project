@@ -1,0 +1,68 @@
+{
+  "status": "COMPLETED",
+  "module": "email_phishing_detection",
+  "dataset_composition": {
+    "sources": ["Nazario.csv (PHISHING=1)", "Enron.csv (LEGITIMATE=0 only; spam label=1 excluded)"],
+    "nazario_raw": 1565,
+    "nazario_internal_metadata_excluded": 2,
+    "enron_raw": 29767,
+    "enron_spam_excluded": 13976,
+    "combined_before_dedup": 17354,
+    "exact_normalized_duplicates_removed": 330,
+    "final_rows": 17024,
+    "class_distribution": {"LEGITIMATE (0)": 15474, "PHISHING (1)": 1550, "phishing_pct": 9.10}
+  },
+  "split_methodology": {
+    "method": "Group-aware stratified split on normalized text hash (group_key)",
+    "random_state": 42,
+    "train_rows": 11920,
+    "val_rows": 2550,
+    "test_rows": 2554,
+    "group_overlap_all_pairs": 0,
+    "text_overlap_all_pairs": 0
+  },
+  "selected_model": {
+    "algorithm": "Logistic Regression",
+    "model_version": "email_tfidf_lr_v1",
+    "hyperparameters": {"ngram_range": [1, 1], "C": 2.0, "class_weight": "balanced"},
+    "test_metrics": {
+      "accuracy": 0.9977,
+      "precision": 0.9871,
+      "recall": 0.9871,
+      "macro_f1": 0.9929,
+      "weighted_f1": 0.9977,
+      "roc_auc": 0.9999,
+      "pr_auc": 0.9989,
+      "fpr": 0.0013,
+      "fnr": 0.0129,
+      "confusion_matrix": [[2319, 3], [3, 229]]
+    }
+  },
+  "multinomial_nb_test_metrics": {
+    "hyperparameters": {"ngram_range": [1, 2], "alpha": 0.5},
+    "accuracy": 0.9961,
+    "precision": 0.9826,
+    "recall": 0.9741,
+    "macro_f1": 0.9881,
+    "weighted_f1": 0.9961,
+    "roc_auc": 0.9996,
+    "pr_auc": 0.9967,
+    "fpr": 0.0017,
+    "fnr": 0.0259
+  },
+  "pytest_results": {
+    "command": "python -m pytest email_phishing_detection/tests -v",
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 19.72
+  },
+  "limitations": [
+    "Single-source class confounding: all PHISHING (1) samples come from Nazario and all LEGITIMATE (0) samples come from Enron.",
+    "Corpus-specific token memorization observed in bias_audit.json (e.g., 'jose', 'monkey', '2022' for Nazario vs 'enron', '2001', 'vince', 'ect' for Enron).",
+    "Independent cross-source generalization cannot be established from two single-class sources alone.",
+    "Probabilities (risk_score / confidence) are uncalibrated classifier scores.",
+    "Not production-ready."
+  ]
+}

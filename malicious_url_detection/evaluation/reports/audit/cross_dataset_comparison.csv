@@ -1,0 +1,10 @@
+experiment,model,accuracy,precision,recall,macro_f1,roc_auc,pr_auc,fpr,fnr
+Exp A: Mendeley -> PhiUSIIL,Logistic Regression,0.9903,1.0,0.9775,0.9901,0.9942,0.996,0.0,0.0225
+Exp A: Mendeley -> PhiUSIIL,Random Forest,0.9842,1.0,0.9633,0.9838,0.9949,0.9962,0.0,0.0367
+Exp A: Mendeley -> PhiUSIIL,XGBoost,0.9842,0.9997,0.9635,0.9838,0.9913,0.9936,0.0002,0.0365
+Exp B: PhiUSIIL -> Mendeley,Logistic Regression,0.3352,0.2584,0.9991,0.3242,0.904,0.6659,0.8651,0.0009
+Exp B: PhiUSIIL -> Mendeley,Random Forest,0.3344,0.2582,0.9991,0.3231,0.6784,0.3213,0.8662,0.0009
+Exp B: PhiUSIIL -> Mendeley,XGBoost,0.3336,0.2579,0.9991,0.3223,0.9958,0.9941,0.8671,0.0009
+Exp C: Combined (Domain Split),Logistic Regression,0.9951,0.9944,0.9883,0.994,0.9972,0.9962,0.0022,0.0117
+Exp C: Combined (Domain Split),Random Forest,0.9957,0.9956,0.9893,0.9947,0.998,0.9972,0.0018,0.0107
+Exp C: Combined (Domain Split),XGBoost,0.9951,0.9945,0.9883,0.994,0.9984,0.9978,0.0022,0.0117

@@ -1,0 +1,19 @@
+{
+  "best_model_name": "Logistic Regression",
+  "model_version": "email_tfidf_lr_v1",
+  "label_mapping": {
+    "0": "LEGITIMATE",
+    "1": "PHISHING"
+  },
+  "hyperparameters": {
+    "ngram_range": [
+      1,
+      1
+    ],
+    "C": 2.0
+  },
+  "risk_thresholds": {
+    "decision_threshold": 0.5
+  },
+  "random_state": 42
+}

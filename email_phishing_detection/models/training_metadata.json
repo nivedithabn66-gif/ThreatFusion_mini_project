@@ -1,0 +1,34 @@
+{
+  "preprocessing_stats": {
+    "nazario_raw_rows": 1565,
+    "nazario_internal_metadata_excluded": 2,
+    "nazario_valid_phishing_rows": 1563,
+    "enron_raw_rows": 29767,
+    "enron_spam_excluded": 13976,
+    "enron_valid_legitimate_rows": 15791,
+    "combined_before_dedup": 17354,
+    "empty_messages_dropped": 0,
+    "exact_normalized_duplicates_removed": 330,
+    "final_rows": 17024,
+    "final_class_distribution": {
+      "LEGITIMATE (0)": 15474,
+      "PHISHING (1)": 1550
+    },
+    "final_phishing_pct": 9.1,
+    "unique_group_keys": 16977
+  },
+  "split_info": {
+    "method": "Group-aware stratified split on normalized text hash (group_key)",
+    "random_state": 42,
+    "train_rows": 11920,
+    "val_rows": 2550,
+    "test_rows": 2554,
+    "train_phishing_pct": 9.11,
+    "val_phishing_pct": 9.1,
+    "test_phishing_pct": 9.08,
+    "group_overlap_all_pairs": 0,
+    "text_overlap_all_pairs": 0
+  },
+  "bias_audit_summary": "All PHISHING (1) samples come from Nazario and all LEGITIMATE (0) samples come from Enron. Independent cross-source generalization CANNOT be established from these two single-class sources alone.",
+  "total_training_seconds": 55.92
+}

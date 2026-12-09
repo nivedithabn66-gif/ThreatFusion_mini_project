@@ -1,0 +1,257 @@
+{
+  "startup_and_root": {
+    "status_code": 200,
+    "service": "ThreatFusion AI Unified Backend"
+  },
+  "health_checks": {
+    "unified": {
+      "status_code": 200,
+      "body": {
+        "modules": {
+          "email": {
+            "available": true,
+            "model_version": "email_tfidf_lr_v1",
+            "status": "healthy"
+          },
+          "network": {
+            "available": true,
+            "model_version": "network_xgb_v1",
+            "status": "healthy"
+          },
+          "url": {
+            "available": true,
+            "model_version": "url_v2_lr",
+            "status": "healthy"
+          }
+        },
+        "service": "ThreatFusion AI Unified Backend",
+        "status": "healthy"
+      }
+    },
+    "/api/email/health": {
+      "status_code": 200,
+      "body": {
+        "best_model": "Logistic Regression",
+        "model_version": "email_tfidf_lr_v1",
+        "module": "email",
+        "status": "healthy"
+      }
+    },
+    "/api/url/health": {
+      "status_code": 200,
+      "body": {
+        "best_model": "Logistic Regression",
+        "model_version": "url_v2_lr",
+        "module": "url",
+        "n_features": 37,
+        "status": "healthy"
+      }
+    },
+    "/api/network/health": {
+      "status_code": 200,
+      "body": {
+        "best_binary_model": "XGBoost",
+        "best_multiclass_model": "XGBoost",
+        "module": "network",
+        "n_features": 32,
+        "status": "healthy"
+      }
+    }
+  },
+  "inference_tests": {
+    "email_legit": {
+      "status_code": 200,
+      "response": {
+        "confidence": 0.9146,
+        "model_version": "email_tfidf_lr_v1",
+        "module": "email",
+        "prediction": "LEGITIMATE",
+        "reasons": [
+          "Top weighted TF-IDF terms: the, friday, for"
+        ],
+        "risk_score": 8.54
+      }
+    },
+    "email_phish": {
+      "status_code": 200,
+      "response": {
+        "confidence": 0.9976,
+        "model_version": "email_tfidf_lr_v1",
+        "module": "email",
+        "prediction": "PHISHING",
+        "reasons": [
+          "Email contains embedded URL(s)",
+          "Contains phishing-associated terms: verify, password, account, login",
+          "Top weighted TF-IDF terms: account, verify, click"
+        ],
+        "risk_score": 99.76
+      }
+    },
+    "url_benign": {
+      "status_code": 200,
+      "response": {
+        "confidence": 0.6872,
+        "model_version": "url_v2_lr",
+        "module": "url",
+        "prediction": "BENIGN",
+        "reasons": [
+          "No strong phishing indicators detected"
+        ],
+        "risk_score": 31.28
+      }
+    },
+    "url_phishing": {
+      "status_code": 200,
+      "response": {
+        "confidence": 1.0,
+        "model_version": "url_v2_lr",
+        "module": "url",
+        "prediction": "PHISHING",
+        "reasons": [
+          "Hostname is a raw IP address",
+          "Contains 4 suspicious phishing keyword(s)",
+          "Contains sensitive brand name in URL string",
+          "Non-HTTPS scheme"
+        ],
+        "risk_score": 100.0
+      }
+    },
+    "network_benign": {
+      "status_code": 200,
+      "response": {
+        "attack_probability": 0.0,
+        "attack_type": "BENIGN",
+        "confidence": 1.0,
+        "model_version": "network_xgb_v1",
+        "module": "network",
+        "prediction": "BENIGN",
+        "reasons": [
+          "Traffic classified as benign (estimated attack probability: 0.00%, risk: LOW)",
+          "Key contributing feature 'Destination Port' observed at 5.486e+04",
+          "Key contributing feature 'Average Packet Size' observed at 9"
+        ],
+        "risk_category": "LOW",
+        "risk_score": 0.0
+      }
+    },
+    "network_attack": {
+      "status_code": 200,
+      "response": {
+        "attack_probability": 1.0,
+        "attack_type": "DDoS",
+        "confidence": 1.0,
+        "model_version": "network_xgb_v1",
+        "module": "network",
+        "prediction": "ATTACK",
+        "reasons": [
+          "Traffic classified as malicious (estimated attack probability: 100.00%, risk: CRITICAL)",
+          "Multiclass classifier identified pattern consistent with DDoS",
+          "Key contributing feature 'Bwd Packet Length Std' observed at 2137",
+          "Key contributing feature 'Average Packet Size' observed at 1163"
+        ],
+        "risk_category": "CRITICAL",
+        "risk_score": 100.0
+      }
+    }
+  },
+  "error_handling_tests": {
+    "email_empty": {
+      "status_code": 400,
+      "body": {
+        "error": "email_text cannot be empty or whitespace-only.",
+        "module": "email"
+      }
+    },
+    "email_non_json": {
+      "status_code": 400,
+      "body": {
+        "error": "Request Content-Type must be application/json.",
+        "module": "email"
+      }
+    },
+    "url_empty": {
+      "status_code": 400,
+      "body": {
+        "error": "URL input cannot be empty.",
+        "module": "url"
+      }
+    },
+    "url_invalid": {
+      "status_code": 400,
+      "body": {
+        "error": "URL input cannot contain whitespace.",
+        "module": "url"
+      }
+    },
+    "network_missing_features": {
+      "status_code": 400,
+      "body": {
+        "error": "Missing required feature columns (31): ['Flow Duration', 'Total Fwd Packets', 'Total Backward Packets', 'Total Length of Fwd Packets', 'Total Length of Bwd Packets', 'Fwd Packet Length Max', 'Fwd Packet Length Mean', 'Bwd Packet Length Max', 'Bwd Packet Length Min', 'Bwd Packet Length Mean']",
+        "module": "network",
+        "status": "error"
+      }
+    },
+    "network_empty": {
+      "status_code": 400,
+      "body": {
+        "error": "Unsupported request. Upload a multipart 'file' (.csv) or send application/json.",
+        "module": "network",
+        "status": "error"
+      }
+    }
+  },
+  "degraded_isolation_test": {
+    "status_code": 200,
+    "body": {
+      "modules": {
+        "email": {
+          "available": false,
+          "error": "simulated failure",
+          "model_version": null,
+          "status": "unavailable"
+        },
+        "network": {
+          "available": true,
+          "model_version": "network_xgb_v1",
+          "status": "healthy"
+        },
+        "url": {
+          "available": true,
+          "model_version": "url_v2_lr",
+          "status": "healthy"
+        }
+      },
+      "service": "ThreatFusion AI Unified Backend",
+      "status": "degraded"
+    }
+  },
+  "artifacts_unchanged": true,
+  "pytest_results": {
+    "integration": {
+      "passed": 7,
+      "failed": 0,
+      "errors": 0,
+      "duration_seconds": 4.23
+    },
+    "email": {
+      "passed": 8,
+      "failed": 0,
+      "errors": 0,
+      "duration_seconds": 10.25
+    },
+    "url": {
+      "passed": 7,
+      "failed": 0,
+      "errors": 0,
+      "duration_seconds": 9.15
+    },
+    "network": {
+      "passed": 11,
+      "failed": 0,
+      "errors": 0,
+      "duration_seconds": 18.54
+    },
+    "total_passed": 33,
+    "total_failed": 0
+  }
+}

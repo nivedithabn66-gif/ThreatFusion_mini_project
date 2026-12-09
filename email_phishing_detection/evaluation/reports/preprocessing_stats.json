@@ -1,0 +1,18 @@
+{
+  "nazario_raw_rows": 1565,
+  "nazario_internal_metadata_excluded": 2,
+  "nazario_valid_phishing_rows": 1563,
+  "enron_raw_rows": 29767,
+  "enron_spam_excluded": 13976,
+  "enron_valid_legitimate_rows": 15791,
+  "combined_before_dedup": 17354,
+  "empty_messages_dropped": 0,
+  "exact_normalized_duplicates_removed": 330,
+  "final_rows": 17024,
+  "final_class_distribution": {
+    "LEGITIMATE (0)": 15474,
+    "PHISHING (1)": 1550
+  },
+  "final_phishing_pct": 9.1,
+  "unique_group_keys": 16977
+}

@@ -1,0 +1,82 @@
+{
+  "audit_metadata": {
+    "module": "malicious_url_detection",
+    "versions_audited": ["V1", "V2"],
+    "inspection_only": true,
+    "code_or_models_modified": false
+  },
+  "status_summary": [
+    {"component": "Dataset preprocessing", "status": "COMPLETED", "evidence": "dataset_inspection.json, preprocessing_summary.json, combined_clean.csv (683,074 unique URLs)"},
+    {"component": "Train/validation/test split", "status": "COMPLETED", "evidence": "audit/split_audit.json (478,768 / 93,447 / 110,859; 0 domain & URL overlap)"},
+    {"component": "Logistic Regression training", "status": "COMPLETED", "evidence": "evaluation_metrics.json (V1), models/v2/evaluation_metrics_v2.json (V2: url_v2_lr)"},
+    {"component": "Random Forest training", "status": "COMPLETED", "evidence": "evaluation_metrics.json (V1), models/v2/evaluation_metrics_v2.json (V2)"},
+    {"component": "XGBoost training", "status": "COMPLETED", "evidence": "models/best_url_model.pkl (V1: url_xgb_v1), models/v2/evaluation_metrics_v2.json (V2)"},
+    {"component": "V1 evaluation", "status": "COMPLETED", "evidence": "evaluation/reports/final_evaluation.json, model_comparison.csv, plots"},
+    {"component": "V2 evaluation", "status": "COMPLETED", "evidence": "evaluation/reports/v2/final_evaluation_v2.json, model_comparison_v2.csv, plots"},
+    {"component": "Generalization audit", "status": "COMPLETED", "evidence": "evaluation/reports/audit/cross_dataset_experiments.json, cross_dataset_comparison.csv"},
+    {"component": "Feature-bias audit", "status": "COMPLETED", "evidence": "evaluation/reports/audit/feature_bias_audit.json (is_https + has_www ablation)"},
+    {"component": "Model artifact validation", "status": "COMPLETED", "evidence": "Fresh-process load of V1 (url_xgb_v1, 38 feats) and V2 (url_v2_lr, 37 feats)"},
+    {"component": "Fresh-process inference", "status": "COMPLETED", "evidence": "predict_url() verified in fresh Python process for V1 and V2"},
+    {"component": "Flask API testing", "status": "COMPLETED", "evidence": "GET /api/url/health and POST /api/url/scan verified serving url_v2_lr"},
+    {"component": "Automated pytest", "status": "COMPLETED", "evidence": "python -m pytest malicious_url_detection/tests -v: 7 passed, 0 failed, 0 skipped in 22.62s"}
+  ],
+  "dataset_summary": {
+    "raw_sources": {
+      "mendeley": {"file": "URL dataset.csv", "rows": 450176, "cols": 2, "missing": 0, "after_dedup": 449888},
+      "phiusiil": {"file": "PhiUSIIL_Phishing_URL_Dataset.csv", "rows": 235795, "cols": 56, "missing": 0, "after_dedup": 234897}
+    },
+    "combined_processed": {
+      "file": "datasets/processed/combined_clean.csv",
+      "rows": 683074,
+      "cross_dataset_duplicates_removed": 1711,
+      "conflicting_labels_removed": 0,
+      "benign_0": 478801,
+      "phishing_1": 204273
+    }
+  },
+  "splitting": {
+    "method": "Domain-grouped stratified split (random_state=42)",
+    "counts": {"train": 478768, "val": 93447, "test": 110859},
+    "percentages": {"train": 70.09, "val": 13.68, "test": 16.23},
+    "domain_overlap": {"train_val": 0, "train_test": 0, "val_test": 0},
+    "url_overlap": {"train_val": 0, "train_test": 0, "val_test": 0}
+  },
+  "v1_selected_model": {
+    "algorithm": "XGBClassifier",
+    "model_version": "url_xgb_v1",
+    "n_features": 38,
+    "test_metrics": {
+      "accuracy": 0.9951, "precision": 0.9945, "recall": 0.9883,
+      "macro_f1": 0.9940, "weighted_f1": 0.9951, "roc_auc": 0.9984,
+      "pr_auc": 0.9978, "fpr": 0.0022, "fnr": 0.0117
+    }
+  },
+  "v2_selected_model": {
+    "experiment": "Exp_C_NoWwwRegularized37",
+    "algorithm": "LogisticRegression",
+    "model_version": "url_v2_lr",
+    "n_features": 37,
+    "test_metrics": {
+      "accuracy": 0.9473, "precision": 0.9074, "recall": 0.9081,
+      "macro_f1": 0.9354, "roc_auc": 0.9767, "pr_auc": 0.9671,
+      "fpr": 0.0370, "fnr": 0.0919,
+      "non_www_https_benign_specificity": 0.8390,
+      "deep_path_benign_specificity": 0.9678,
+      "https_phishing_recall": 0.6873
+    }
+  },
+  "pytest_results": {
+    "command": "python -m pytest malicious_url_detection/tests -v",
+    "total": 7, "passed": 7, "failed": 0, "skipped": 0, "duration_seconds": 22.62
+  },
+  "identified_gaps_and_risks": [
+    "No probability calibration (Platt/isotonic) has been applied; confidence and risk_score are uncalibrated model scores.",
+    "Additional diverse non-www HTTPS benign URLs and modern HTTPS phishing URLs have not yet been ingested (V3 candidate).",
+    "PhiUSIIL->Mendeley cross-dataset domain shift remains severe (Macro-F1 ~0.31-0.32) due to PhiUSIIL benign URLs being 100% root homepages.",
+    "Running pytest from workspace root across both NIDS and URL modules simultaneously causes a sys.modules['preprocessing'] name collision."
+  ],
+  "verdict": {
+    "academic_prototype_integration": "READY (V2 url_v2_lr served via POST /api/url/scan)",
+    "production_readiness": "NOT PRODUCTION-READY"
+  }
+}
