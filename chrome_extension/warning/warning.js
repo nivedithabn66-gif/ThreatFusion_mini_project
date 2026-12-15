@@ -2,9 +2,15 @@ import { getSettings } from '../services/storage_service.js';
 
 const params = new URLSearchParams(window.location.search);
 const blockedUrl = params.get('url') || 'Unknown URL';
-const prediction = params.get('prediction') || 'PHISHING';
+const classification = params.get('classification') || params.get('prediction') || 'MALICIOUS';
+const blockingReason = params.get('blocking_reason') || '';
+const customDomain = params.get('custom_domain') || '';
 const riskScore = params.get('risk_score') || '--';
-const modelVersion = params.get('model_version') || 'url_v2_lr';
+const modelVersion = params.get('model_version') || 'url_v3_lr';
+const countryCode = params.get('country_code') || 'UNKNOWN';
+const authority = params.get('authority') || '';
+const orderRef = params.get('order_reference') || '';
+const scope = params.get('scope') || '';
 const timestamp = params.get('timestamp') || new Date().toISOString();
 let reasons = [];
 try {
@@ -13,11 +19,49 @@ try {
   reasons = [];
 }
 
+if (classification === 'GOVERNMENT_RESTRICTED') {
+  const headline = document.querySelector('.headline');
+  const lead = document.querySelector('.lead');
+  if (headline) headline.textContent = 'Website Restricted by Official Authority';
+  if (lead) {
+    lead.textContent =
+      `Access to this destination is restricted in jurisdiction ${countryCode}` +
+      (authority ? ` by ${authority}` : '') +
+      (orderRef ? ` (Order/Ref: ${orderRef})` : '') +
+      (scope ? ` [Scope: ${scope}]` : '') +
+      '. This is a legal/official restriction, not a malware classification.';
+  }
+}
+
+let parsedDomain = customDomain || 'Unknown Domain';
+try {
+  if (blockedUrl && blockedUrl !== 'Unknown URL') {
+    parsedDomain = new URL(blockedUrl).hostname || parsedDomain;
+  }
+} catch {
+  // keep fallback
+}
+
+document.getElementById('blockedDomain').textContent = parsedDomain;
 document.getElementById('blockedUrl').textContent = blockedUrl;
-document.getElementById('prediction').textContent = prediction;
+document.getElementById('prediction').textContent = classification;
+document.getElementById('blockingReason').textContent = blockingReason || classification;
 document.getElementById('riskScore').textContent = riskScore !== '--' ? `${Number(riskScore).toFixed(1)}/100` : '--';
 document.getElementById('modelVersion').textContent = modelVersion;
-document.getElementById('scanTimestamp').textContent = new Date(timestamp).toLocaleString();
+
+const continueBtn = document.getElementById('continueBtn');
+const allowContinue =
+  blockingReason === 'USER_CONFIGURED_BLOCKLIST' ||
+  classification === 'UNVERIFIED' ||
+  classification === 'SUSPICIOUS';
+if (continueBtn && allowContinue && blockedUrl.startsWith('http')) {
+  continueBtn.classList.remove('hidden');
+  continueBtn.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'TF_ALLOW_ONCE', url: blockedUrl }, () => {
+      window.location.replace(blockedUrl);
+    });
+  });
+}
 
 const reasonsList = document.getElementById('reasonsList');
 if (reasons.length === 0) {

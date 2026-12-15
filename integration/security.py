@@ -70,8 +70,13 @@ def register_security_controls(app: Flask) -> None:
 
         origin = request.headers.get("Origin", "")
         allowed = get_allowed_cors_origins()
-        is_ext_origin = origin.startswith("chrome-extension://")
-        if origin and (origin in allowed or "*" in allowed or is_ext_origin):
+        allowed_ext_ids = {
+            eid.strip()
+            for eid in os.environ.get("THREATFUSION_EXTENSION_IDS", "").split(",")
+            if eid.strip()
+        }
+        is_allowed_ext = origin in {f"chrome-extension://{eid}" for eid in allowed_ext_ids}
+        if origin and (origin in allowed or "*" in allowed or is_allowed_ext):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Vary"] = "Origin"
             response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-API-Key"

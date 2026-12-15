@@ -61,7 +61,7 @@ def test_unified_and_module_health_endpoints(unified_client):
     assert d["modules"]["email"]["available"] is True
     assert d["modules"]["email"]["model_version"] == "email_tfidf_lr_v1"
     assert d["modules"]["url"]["available"] is True
-    assert d["modules"]["url"]["model_version"] == "url_v2_lr"
+    assert d["modules"]["url"]["model_version"] == "url_v3_lr"
     assert d["modules"]["network"]["available"] is True
     assert d["modules"]["network"]["model_version"] == "network_xgb_v1"
 
@@ -101,7 +101,7 @@ def test_url_scan_contract(unified_client):
     assert 0 <= d["risk_score"] <= 100
     assert d["confidence"] is None or (0 <= d["confidence"] <= 1)
     assert isinstance(d["reasons"], list)
-    assert d["model_version"] == "url_v2_lr"
+    assert d["model_version"] == "url_v3_lr"
 
 
 def test_network_scan_contract(unified_client):

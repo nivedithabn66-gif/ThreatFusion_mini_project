@@ -30,6 +30,13 @@
       <div class="card kpi"><span class="kpi-lbl">Active DNR Rules</span><span id="kpiDnr" class="kpi-val">0</span></div>
     </section>
 
+    <section class="kpi-grid">
+      <div class="card kpi"><span class="kpi-lbl">Emails Scanned</span><span id="kpiEmailsScanned" class="kpi-val">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Suspicious Emails Detected</span><span id="kpiEmailsSuspicious" class="kpi-val warn">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Emails Moved to Spam</span><span id="kpiEmailsSpam" class="kpi-val danger">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Email Scan Failures</span><span id="kpiEmailsFailed" class="kpi-val">0</span></div>
+    </section>
+
     <div class="grid-2">
       <section class="card">
         <div class="card-head">
@@ -44,13 +51,35 @@
             <input id="backendUrlInput" type="text" class="input" placeholder="http://127.0.0.1:5000" />
           </label>
           <label class="field">
-            <span>Optional API Key (stored locally)</span>
-            <input id="apiKeyInput" type="password" class="input" placeholder="Leave blank if backend auth is disabled" />
+            <span>Jurisdiction / Country (Location-Aware Restrictions)</span>
+            <select id="countrySelect" class="input">
+              <option value="IN">India (IN — Section 69A IT Act / Court Orders)</option>
+              <option value="US">United States (US)</option>
+              <option value="GB">United Kingdom (GB)</option>
+              <option value="EU">European Union (EU)</option>
+              <option value="UNKNOWN">Unknown / Unspecified (No country-specific blocks)</option>
+            </select>
           </label>
+          <label class="check"><input id="chkVpn" type="checkbox" /> <span>VPN Active (Do not infer country from IP geolocation)</span></label>
           <label class="check"><input id="chkProtection" type="checkbox" /> <span>Enable Browser Protection</span></label>
           <label class="check"><input id="chkUrl" type="checkbox" /> <span>Enable Automatic URL Scanning</span></label>
           <label class="check"><input id="chkBlock" type="checkbox" /> <span>Block Confirmed Malicious Websites (DNR + Warning)</span></label>
+          <label class="check"><input id="chkBlockGov" type="checkbox" /> <span>Block Government-Restricted Websites</span></label>
+          <label class="check"><input id="chkBlockSuspicious" type="checkbox" /> <span>Warn on Suspicious Websites</span></label>
+          <label class="check"><input id="chkBlockUnverified" type="checkbox" /> <span>Strict Mode: Block confirmed malicious, officially restricted, and user-blocked websites. Unknown websites remain accessible with a security warning.</span></label>
           <label class="check"><input id="chkEmailConsent" type="checkbox" /> <span>Email Content Scanning Consent (Gmail Opt-In)</span></label>
+          <label class="check"><input id="chkAutoInboxScan" type="checkbox" /> <span>Automatic Gmail Inbox Scanning (Sender, Subject, Snippet)</span></label>
+          <div class="field" style="margin-top:8px;">
+            <span>Custom Blocked Domains (USER_CONFIGURED_BLOCKLIST)</span>
+            <div style="display:flex;gap:8px;margin-top:4px;">
+              <input id="customDomainInput" type="text" class="input" placeholder="e.g. hitv.app" />
+              <label class="check" style="white-space:nowrap;"><input id="chkCustomSubdomains" type="checkbox" checked /> <span>Subdomains</span></label>
+              <button id="addCustomDomainBtn" type="button" class="btn btn-primary">Add</button>
+            </div>
+            <ul id="customDomainsList" style="margin:8px 0 0 0;padding-left:18px;font-size:13px;"></ul>
+          </div>
+          <label class="check"><input id="chkPreOpenProtection" type="checkbox" /> <span>Pre-Open Email Interception &amp; Caution Prompts</span></label>
+          <label class="check"><input id="chkEmailWarnings" type="checkbox" /> <span>Suspicious Email Warnings &amp; Link Guard</span></label>
           <label class="check"><input id="chkTelemetry" type="checkbox" /> <span>Send Browser Navigation Telemetry to ThreatFusion SOC</span></label>
         </div>
         <div class="btn-row">

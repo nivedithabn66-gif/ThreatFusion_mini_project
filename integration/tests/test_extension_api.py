@@ -50,7 +50,18 @@ def test_manifest_v3_and_extension_files_exist():
         assert (ext_dir / rel).exists(), f"Missing {rel}"
 
 
-def test_extension_telemetry_and_cors(ext_client):
+def test_extension_telemetry_and_cors(ext_client, monkeypatch):
+    # Unlisted extension origin must NOT receive Access-Control-Allow-Origin
+    r_unlisted = ext_client.post(
+        "/api/extension/telemetry",
+        json={"url": "https://example.com"},
+        headers={"Origin": "chrome-extension://unlistedextensionid"},
+    )
+    assert r_unlisted.status_code == 201
+    assert r_unlisted.headers.get("Access-Control-Allow-Origin") is None
+
+    # Allowlisted extension ID receives Access-Control-Allow-Origin
+    monkeypatch.setenv("THREATFUSION_EXTENSION_IDS", "abcdefghijklmnop")
     r_tel = ext_client.post(
         "/api/extension/telemetry",
         json={

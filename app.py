@@ -1,5 +1,9 @@
 """Root entry point for the ThreatFusion AI Unified Flask + SocketIO Backend."""
 
+from dotenv import load_dotenv
+
+load_dotenv(override=False)
+
 from integration.monitoring.websocket_manager import socketio
 from integration.unified_api import create_unified_app
 

@@ -8,18 +8,49 @@ import {
   fetchOverviewBackend,
   reportFalsePositiveBackend,
 } from '../services/api_client.js';
-import { getSettings, getTabStatus } from '../services/storage_service.js';
+import { getEmailStats, getSettings, getTabStatus, saveSettings } from '../services/storage_service.js';
+import { EXPECTED_URL_MODEL_VERSION } from '../services/url_analyzer.js';
 import { initNavigationMonitor } from './navigation_monitor.js';
-import { evaluateEmailPayload, evaluateUrlForTab } from './protection_manager.js';
-import { clearAllDynamicRules, getDynamicBlockRules } from './rule_manager.js';
+import { evaluateEmailPayload, evaluateUrlForTab, markUrlAllowOnce, recordEmailMovedToSpam } from './protection_manager.js';
+import { clearAllDynamicRules, getDynamicBlockRules, installTemporaryAllowRule, syncAllBlockingRules } from './rule_manager.js';
 
 initNavigationMonitor();
+syncAllBlockingRules();
 
 chrome.runtime.onInstalled.addListener(async () => {
-  await getSettings();
+  await syncAllBlockingRules();
 });
 
+chrome.runtime.onStartup.addListener(async () => {
+  await syncAllBlockingRules();
+});
+
+chrome.storage?.onChanged?.addListener?.(async (changes, areaName) => {
+  if (areaName !== 'local' || !changes.tf_settings?.newValue) return;
+  await syncAllBlockingRules(changes.tf_settings.newValue);
+});
+
+const PRIVILEGED_TYPES = new Set([
+  'TF_GET_DNR_RULES',
+  'TF_CLEAR_DNR_RULES',
+  'TF_REPORT_FP',
+  'TF_GET_SOC_SUMMARY',
+]);
+
+function isExtensionPageSender(sender) {
+  const extPrefix = chrome.runtime.getURL('');
+  return typeof sender?.url === 'string' && sender.url.startsWith(extPrefix);
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender?.id !== chrome.runtime.id) {
+    sendResponse({ ok: false, error: 'Unauthorized sender.' });
+    return false;
+  }
+  if (PRIVILEGED_TYPES.has(message?.type) && !isExtensionPageSender(sender)) {
+    sendResponse({ ok: false, error: 'Privileged action restricted to extension pages.' });
+    return false;
+  }
   (async () => {
     try {
       switch (message?.type) {
@@ -34,11 +65,58 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         case 'TF_SCAN_EMAIL': {
           const res = await evaluateEmailPayload({
+            messageKey: message.messageKey || '',
+            sender: message.sender || null,
             subject: message.subject || '',
+            snippet: message.snippet || '',
             body: message.body || '',
             links: message.links || [],
+            scanScope: message.scanScope || (message.body ? 'deep_body' : 'inbox_preview'),
+            includeExplanation: Boolean(message.includeExplanation),
+            forceRescan: Boolean(message.forceRescan),
           });
           sendResponse({ ok: true, data: res });
+          break;
+        }
+        case 'TF_GET_EMAIL_SETTINGS': {
+          const s = await getSettings();
+          sendResponse({
+            ok: true,
+            data: {
+              protectionEnabled: Boolean(s.protectionEnabled),
+              urlScanningEnabled: Boolean(s.urlScanningEnabled),
+              emailScanningConsent: Boolean(s.emailScanningConsent),
+              autoInboxScanEnabled: Boolean(s.autoInboxScanEnabled),
+              preOpenProtectionEnabled: Boolean(s.preOpenProtectionEnabled),
+              suspiciousEmailWarningsEnabled: Boolean(s.suspiciousEmailWarningsEnabled),
+            },
+          });
+          break;
+        }
+        case 'TF_SYNC_BLOCKING_RULES': {
+          const syncRes = await syncAllBlockingRules();
+          sendResponse({ ok: syncRes.ok, data: syncRes, error: syncRes.error });
+          break;
+        }
+        case 'TF_ALLOW_ONCE': {
+          markUrlAllowOnce(message.url);
+          await installTemporaryAllowRule(message.url);
+          sendResponse({ ok: true });
+          break;
+        }
+        case 'TF_ENABLE_EMAIL_CONSENT': {
+          const next = await saveSettings({ emailScanningConsent: true });
+          sendResponse({ ok: true, data: { emailScanningConsent: Boolean(next.emailScanningConsent) } });
+          break;
+        }
+        case 'TF_EMAIL_MOVED_TO_SPAM': {
+          const stats = await recordEmailMovedToSpam();
+          sendResponse({ ok: true, data: stats });
+          break;
+        }
+        case 'TF_GET_EMAIL_STATS': {
+          const stats = await getEmailStats();
+          sendResponse({ ok: true, data: stats });
           break;
         }
         case 'TF_GET_TAB_STATUS': {

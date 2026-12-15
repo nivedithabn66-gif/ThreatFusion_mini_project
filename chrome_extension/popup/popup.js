@@ -1,8 +1,18 @@
-import { getBlockedEvents, getSettings, saveSettings } from '../services/storage_service.js';
+import { getBlockedEvents, getEmailStats, getSettings, saveSettings } from '../services/storage_service.js';
 
 const themeToggle = document.getElementById('themeToggle');
 const protectionToggle = document.getElementById('protectionToggle');
+const autoInboxScanToggle = document.getElementById('autoInboxScanToggle');
+const emailConsentToggle = document.getElementById('emailConsentToggle');
+const preOpenToggle = document.getElementById('preOpenToggle');
+const emailWarningsToggle = document.getElementById('emailWarningsToggle');
+const statEmailsScanned = document.getElementById('statEmailsScanned');
+const statSuspiciousEmails = document.getElementById('statSuspiciousEmails');
+const statMovedToSpam = document.getElementById('statMovedToSpam');
+const statScanFailures = document.getElementById('statScanFailures');
 const backendPill = document.getElementById('backendPill');
+const strictModePill = document.getElementById('strictModePill');
+const customBlocklistSummary = document.getElementById('customBlocklistSummary');
 const currentUrlEl = document.getElementById('currentUrl');
 const predictionEl = document.getElementById('predictionValue');
 const riskEl = document.getElementById('riskValue');
@@ -25,24 +35,73 @@ function renderTabPrediction(data) {
     reasonsBox.textContent = 'Click Rescan Current Site to analyze this URL.';
     return;
   }
-  predictionEl.textContent = data.prediction || 'NOT SCANNED';
+  if (data.status === 'UNAVAILABLE') {
+    predictionEl.textContent = 'PROTECTION UNAVAILABLE';
+    predictionEl.style.color = 'var(--warn)';
+    riskEl.textContent = '--';
+    reasonsBox.textContent = (data.reasons || ['Backend unreachable; site not scanned.']).slice(0, 2).join(' · ');
+    return;
+  }
+  const label = data.classification || data.decision || data.prediction || 'NOT SCANNED';
+  predictionEl.textContent = label;
   riskEl.textContent = data.risk_score !== null && data.risk_score !== undefined ? `${Number(data.risk_score).toFixed(1)}/100` : '--';
 
-  const isThreat = ['PHISHING', 'MALICIOUS', 'ATTACK'].includes(String(data.prediction).toUpperCase());
+  const isThreat = label === 'MALICIOUS' || label === 'GOVERNMENT_RESTRICTED' || label === 'PHISHING';
+  const isSafe = label === 'TRUSTED' || label === 'SAFE' || label === 'LEGITIMATE' || label === 'BENIGN';
   predictionEl.style.color = isThreat
     ? 'var(--danger)'
-    : data.prediction === 'BENIGN'
+    : isSafe
     ? 'var(--safe)'
     : 'var(--warn)';
 
   const reasons = Array.isArray(data.reasons) ? data.reasons : [];
-  reasonsBox.textContent = reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'No suspicious indicators detected.';
+  if (label === 'SUSPICIOUS') {
+    reasonsBox.textContent =
+      `Suspicious indicators detected (proceed with caution). ${reasons.slice(0, 2).join(' · ')}`.trim();
+  } else if (label === 'UNVERIFIED' || label === 'UNCERTAIN') {
+    reasonsBox.textContent =
+      `Unverified (not auto-blocked). ${reasons.slice(0, 2).join(' · ')}`.trim();
+  } else if (label === 'SAFE') {
+    reasonsBox.textContent =
+      reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'No significant threat detected (trust not independently verified).';
+  } else if (label === 'TRUSTED') {
+    reasonsBox.textContent =
+      reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'Verified trusted website.';
+  } else {
+    reasonsBox.textContent = reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'No suspicious indicators detected.';
+  }
+}
+
+function renderEmailStats(stats) {
+  if (!stats) return;
+  if (statEmailsScanned) statEmailsScanned.textContent = String(stats.emailsScanned || 0);
+  if (statSuspiciousEmails) statSuspiciousEmails.textContent = String(stats.suspiciousEmailsDetected || 0);
+  if (statMovedToSpam) statMovedToSpam.textContent = String(stats.emailsMovedToSpam || 0);
+  if (statScanFailures) statScanFailures.textContent = String(stats.emailScanFailures || 0);
+}
+
+function applySettingsToControls(settings) {
+  applyTheme(settings.theme);
+  protectionToggle.checked = Boolean(settings.protectionEnabled);
+  if (strictModePill) {
+    strictModePill.textContent = settings.blockUnverifiedSites ? 'Strict: ON' : 'Strict: OFF';
+  }
+  if (customBlocklistSummary) {
+    const domains = (settings.customBlockedDomains || [])
+      .map((d) => (typeof d === 'string' ? d : d?.domain))
+      .filter(Boolean);
+    customBlocklistSummary.textContent = domains.length > 0 ? domains.join(', ') : 'None configured';
+  }
+  if (autoInboxScanToggle) autoInboxScanToggle.checked = Boolean(settings.autoInboxScanEnabled);
+  if (emailConsentToggle) emailConsentToggle.checked = Boolean(settings.emailScanningConsent);
+  if (preOpenToggle) preOpenToggle.checked = Boolean(settings.preOpenProtectionEnabled);
+  if (emailWarningsToggle) emailWarningsToggle.checked = Boolean(settings.suspiciousEmailWarningsEnabled);
 }
 
 async function init() {
-  const settings = await getSettings();
-  applyTheme(settings.theme);
-  protectionToggle.checked = Boolean(settings.protectionEnabled);
+  const [settings, emailStats] = await Promise.all([getSettings(), getEmailStats()]);
+  applySettingsToControls(settings);
+  renderEmailStats(emailStats);
 
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   activeTab = tabs[0] || null;
@@ -60,13 +119,14 @@ async function init() {
 
   if (activeTab?.id !== undefined) {
     chrome.runtime.sendMessage({ type: 'TF_GET_TAB_STATUS', tabId: activeTab.id }, (resp) => {
+      if (chrome.runtime.lastError) return;
       if (resp?.ok) renderTabPrediction(resp.data);
     });
   }
 
   const blocked = await getBlockedEvents();
   if (blocked.length > 0) {
-    recentAlertsList.innerHTML = '';
+    recentAlertsList.replaceChildren();
     for (const item of blocked.slice(0, 5)) {
       const li = document.createElement('li');
       li.textContent = `${item.prediction} (${Number(item.risk_score ?? 0).toFixed(0)}/100) — ${item.url}`;
@@ -86,6 +146,22 @@ protectionToggle.addEventListener('change', async () => {
   await saveSettings({ protectionEnabled: protectionToggle.checked });
 });
 
+autoInboxScanToggle?.addEventListener('change', async () => {
+  await saveSettings({ autoInboxScanEnabled: autoInboxScanToggle.checked });
+});
+
+emailConsentToggle?.addEventListener('change', async () => {
+  await saveSettings({ emailScanningConsent: emailConsentToggle.checked });
+});
+
+preOpenToggle?.addEventListener('change', async () => {
+  await saveSettings({ preOpenProtectionEnabled: preOpenToggle.checked });
+});
+
+emailWarningsToggle?.addEventListener('change', async () => {
+  await saveSettings({ suspiciousEmailWarningsEnabled: emailWarningsToggle.checked });
+});
+
 rescanBtn.addEventListener('click', () => {
   if (!activeTab?.url) return;
   rescanBtn.disabled = true;
@@ -95,13 +171,24 @@ rescanBtn.addEventListener('click', () => {
     (resp) => {
       rescanBtn.disabled = false;
       rescanBtn.textContent = 'Rescan Current Site';
-      if (resp?.ok) {
+      if (!chrome.runtime.lastError && resp?.ok) {
         renderTabPrediction(resp.data);
       } else {
-        renderTabPrediction({ prediction: 'NOT_SCANNED', reasons: [resp?.error || 'Backend unavailable'] });
+        const errMsg = chrome.runtime.lastError?.message || resp?.error || 'Backend unavailable';
+        renderTabPrediction({ status: 'UNAVAILABLE', prediction: 'NOT_SCANNED', reasons: [errMsg] });
       }
     }
   );
+});
+
+chrome.storage?.onChanged?.addListener?.((changes, areaName) => {
+  if (areaName !== 'local') return;
+  if (changes.tf_settings?.newValue) {
+    applySettingsToControls(changes.tf_settings.newValue);
+  }
+  if (changes.tf_email_stats?.newValue) {
+    renderEmailStats(changes.tf_email_stats.newValue);
+  }
 });
 
 openDashboardBtn.addEventListener('click', () => {

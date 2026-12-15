@@ -17,20 +17,25 @@
         </div>
       </div>
 
-      <h1 class="headline">Dangerous Website Blocked</h1>
+      <h1 class="headline">THREATFUSION AI – WEBSITE ACCESS BLOCKED</h1>
       <p class="lead">
-        ThreatFusion AI intercepted navigation to this destination because the trained ML classifier flagged it as a potential phishing or malicious threat.
+        ThreatFusion AI intercepted navigation to this destination based on your active security policy or verified threat intelligence.
       </p>
 
       <div class="dest-box">
-        <span class="field-label">Blocked Destination</span>
+        <span class="field-label">Blocked Domain &amp; URL</span>
+        <div id="blockedDomain" class="dest-url" style="font-weight:700;margin-bottom:4px;">Unknown Domain</div>
         <div id="blockedUrl" class="dest-url">Unknown URL</div>
       </div>
 
       <div class="stats-grid">
         <div class="stat">
-          <span class="field-label">Model Prediction</span>
-          <span id="prediction" class="stat-val danger">PHISHING</span>
+          <span class="field-label">Classification</span>
+          <span id="prediction" class="stat-val danger">UNVERIFIED</span>
+        </div>
+        <div class="stat">
+          <span class="field-label">Blocking Reason</span>
+          <span id="blockingReason" class="stat-val">--</span>
         </div>
         <div class="stat">
           <span class="field-label">Risk Score</span>
@@ -40,10 +45,6 @@
           <span class="field-label">Model Version</span>
           <span id="modelVersion" class="stat-val mono">--</span>
         </div>
-        <div class="stat">
-          <span class="field-label">Scan Timestamp</span>
-          <span id="scanTimestamp" class="stat-val">--</span>
-        </div>
       </div>
 
       <div id="detailsPanel" class="details-panel hidden">
@@ -52,7 +53,8 @@
       </div>
 
       <div class="actions">
-        <button id="returnBtn" class="btn btn-primary">Return to Safety</button>
+        <button id="returnBtn" class="btn btn-primary">Back to Safety</button>
+        <button id="continueBtn" class="btn btn-ghost hidden">Continue Anyway</button>
         <button id="detailsBtn" class="btn btn-ghost">View Detection Details</button>
         <button id="fpBtn" class="btn btn-ghost">Report False Positive</button>
       </div>

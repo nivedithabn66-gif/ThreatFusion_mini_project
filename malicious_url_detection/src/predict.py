@@ -12,7 +12,7 @@ import joblib
 import numpy as np
 
 from preprocessing.data_cleaning import normalize_url_offline
-from preprocessing.feature_engineering import extract_url_features
+from preprocessing.feature_engineering import extract_url_features_v3
 from src.config import (
     BEST_MODEL_FILE,
     DEFAULT_RISK_THRESHOLDS,
@@ -27,9 +27,12 @@ _ARTIFACT_CACHE: Dict[str, Dict[str, Any]] = {}
 
 
 def resolve_active_models_dir(models_dir: Optional[Union[Path, str]] = None) -> Path:
-    """Resolve active models directory, preferring V2 when present unless explicitly overridden."""
+    """Resolve active models directory, preferring V3, then V2, then V1."""
     if models_dir is not None:
         return Path(models_dir).resolve()
+    v3_dir = MODELS_DIR / "v3"
+    if (v3_dir / "best_url_model_v3.pkl").exists():
+        return v3_dir.resolve()
     v2_dir = MODELS_DIR / "v2"
     if (v2_dir / "best_url_model_v2.pkl").exists():
         return v2_dir.resolve()
@@ -37,30 +40,38 @@ def resolve_active_models_dir(models_dir: Optional[Union[Path, str]] = None) -> 
 
 
 def load_artifacts(models_dir: Optional[Union[Path, str]] = None, force_reload: bool = False) -> Dict[str, Any]:
-    """Load persisted URL model (V2 or V1), feature extractor, feature list, and config."""
+    """Load persisted URL model (V3, V2, or V1), feature extractor, feature list, and config."""
     m_dir = resolve_active_models_dir(models_dir)
     cache_key = str(m_dir)
     if not force_reload and cache_key in _ARTIFACT_CACHE:
         return _ARTIFACT_CACHE[cache_key]
 
+    is_v3 = (m_dir / "best_url_model_v3.pkl").exists()
     is_v2 = (m_dir / "best_url_model_v2.pkl").exists()
-    file_map = (
-        {
+    if is_v3:
+        file_map = {
+            "model": "best_url_model_v3.pkl",
+            "extractor": "url_feature_extractor_v3.pkl",
+            "selected_features": "selected_features_v3.pkl",
+            "label_mapping": "label_mapping_v3.pkl",
+            "model_config": "model_config_v3.json",
+        }
+    elif is_v2:
+        file_map = {
             "model": "best_url_model_v2.pkl",
             "extractor": "url_feature_extractor_v2.pkl",
             "selected_features": "selected_features_v2.pkl",
             "label_mapping": "label_mapping_v2.pkl",
             "model_config": "model_config_v2.json",
         }
-        if is_v2
-        else {
+    else:
+        file_map = {
             "model": BEST_MODEL_FILE.name,
             "extractor": FEATURE_EXTRACTOR_FILE.name,
             "selected_features": SELECTED_FEATURES_FILE.name,
             "label_mapping": LABEL_MAPPING_FILE.name,
             "model_config": MODEL_CONFIG_FILE.name,
         }
-    )
 
     for fname in file_map.values():
         fpath = m_dir / fname
@@ -112,8 +123,12 @@ def _generate_reasons(prediction: str, feats: Dict[str, float]) -> List[str]:
         reasons.append("Internationalized punycode domain (xn--) detected")
     if feats.get("suspicious_keyword_count", 0) >= 1:
         reasons.append(f"Contains {int(feats['suspicious_keyword_count'])} suspicious phishing keyword(s)")
-    if feats.get("sensitive_brand_count", 0) >= 1:
-        reasons.append("Contains sensitive brand name in URL string")
+    if feats.get("brand_impersonation_hostname", 0) >= 1:
+        reasons.append("Brand keyword appears in non-brand hostname (possible impersonation)")
+    if feats.get("brand_in_path", 0) >= 1:
+        reasons.append("Brand keyword appears in URL path")
+    if feats.get("brand_in_query", 0) >= 1:
+        reasons.append("Brand keyword appears in query parameter")
     if feats.get("has_suspicious_tld", 0) == 1:
         reasons.append("Uses a high-risk top-level domain")
     if feats.get("num_at_symbols", 0) >= 1:
@@ -126,9 +141,30 @@ def _generate_reasons(prediction: str, feats: Dict[str, float]) -> List[str]:
     if not reasons:
         if prediction == "PHISHING":
             reasons.append("Lexical character distribution matches phishing patterns")
+        elif prediction == "UNCERTAIN":
+            reasons.append("Borderline or auth-keyword lexical score without secondary phishing indicators; proceed with caution")
         else:
             reasons.append("No strong phishing indicators detected")
     return reasons
+
+
+def _has_secondary_phishing_evidence(feats: Dict[str, float]) -> bool:
+    """Return True if independent structural, impersonation, or obfuscation evidence exists beyond a bare auth keyword."""
+    return any(
+        [
+            feats.get("is_https", 1) == 0,
+            feats.get("has_ip_hostname", 0) == 1,
+            feats.get("has_punycode", 0) == 1,
+            feats.get("has_suspicious_tld", 0) == 1,
+            feats.get("has_shortener", 0) == 1,
+            feats.get("num_at_symbols", 0) >= 1,
+            feats.get("num_hyphens", 0) >= 1,
+            feats.get("num_subdomains", 0) >= 2,
+            feats.get("brand_in_path", 0) >= 1,
+            feats.get("brand_in_query", 0) >= 1,
+            feats.get("url_length", 0) > 60,
+        ]
+    )
 
 
 def predict_url(
@@ -161,11 +197,14 @@ def predict_url(
     extractor = artifacts["extractor"]
     config = artifacts["model_config"]
     model_version = str(config.get("model_version", "url_model_v1"))
+    risk_cfg = config.get("risk_thresholds", DEFAULT_RISK_THRESHOLDS)
     threshold = float(
         decision_threshold
         if decision_threshold is not None
-        else config.get("risk_thresholds", DEFAULT_RISK_THRESHOLDS).get("decision_threshold", 0.50)
+        else risk_cfg.get("decision_threshold", 0.70)
     )
+    is_three_state = "benign_max" in risk_cfg and decision_threshold is None
+    benign_max = float(risk_cfg.get("benign_max", threshold)) if is_three_state else threshold
 
     X = extractor.transform(normalized_urls)
     classes_list = list(model.classes_)
@@ -175,10 +214,18 @@ def predict_url(
     outputs: List[Dict[str, Any]] = []
     for norm_u, p_phish in zip(normalized_urls, probs):
         p_val = float(p_phish)
-        prediction = "PHISHING" if p_val >= threshold else "BENIGN"
+        feats = extract_url_features_v3(norm_u)
+        if p_val >= threshold:
+            if is_three_state and not _has_secondary_phishing_evidence(feats):
+                prediction = "UNCERTAIN"
+            else:
+                prediction = "PHISHING"
+        elif p_val < benign_max:
+            prediction = "BENIGN"
+        else:
+            prediction = "UNCERTAIN"
         risk_score = round(p_val * 100.0, 2)
         confidence = round(float(max(p_val, 1.0 - p_val)), 4)
-        feats = extract_url_features(norm_u)
         reasons = _generate_reasons(prediction, feats)
 
         outputs.append(

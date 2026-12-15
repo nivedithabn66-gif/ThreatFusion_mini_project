@@ -9,18 +9,56 @@ import {
   appendBlockedEvent,
   appendEmailAlert,
   appendScanHistory,
+  getCachedEmailScan,
   getSettings,
+  incrementEmailStats,
+  matchCustomBlockedDomain,
+  setCachedEmailScan,
   setTabStatus,
 } from '../services/storage_service.js';
 import { analyzeUrlWithCache, isScannableUrl } from '../services/url_analyzer.js';
 import { installDynamicBlockRule } from './rule_manager.js';
 
+const ALLOW_ONCE_URLS = new Map();
+
+export function markUrlAllowOnce(rawUrl, ttlMs = 120000) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    ALLOW_ONCE_URLS.set(host, Date.now() + ttlMs);
+  } catch {
+    // ignore invalid
+  }
+}
+
+function isAllowOnceActive(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    const exp = ALLOW_ONCE_URLS.get(host);
+    if (!exp) return false;
+    if (Date.now() > exp) {
+      ALLOW_ONCE_URLS.delete(host);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function buildWarningPageUrl(url, scanResult) {
   const params = new URLSearchParams({
     url,
-    prediction: scanResult.prediction || 'PHISHING',
-    risk_score: String(scanResult.risk_score ?? 0),
-    model_version: scanResult.model_version || 'url_v2_lr',
+    classification: scanResult.classification || scanResult.prediction || 'MALICIOUS',
+    prediction: scanResult.classification || scanResult.prediction || 'MALICIOUS',
+    blocking_reason: scanResult.blocking_reason || '',
+    risk_score: scanResult.risk_score != null ? String(scanResult.risk_score) : '--',
+    model_version: scanResult.model_version || 'url_v3_lr',
+    country_code: scanResult.applicable_jurisdiction?.country_code || 'UNKNOWN',
+    authority: scanResult.restriction_details?.authority || '',
+    order_reference: scanResult.restriction_details?.order_reference || '',
+    scope: scanResult.restriction_details?.scope || '',
+    expires_at: scanResult.expires_at || '',
+    custom_domain: scanResult.custom_domain || '',
     reasons: JSON.stringify(scanResult.reasons || []),
     timestamp: scanResult.timestamp || new Date().toISOString(),
   });
@@ -68,24 +106,97 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
   }
 
   try {
-    const result = await analyzeUrlWithCache(rawUrl, { includeExplanation });
-    const isThreat = ['PHISHING', 'MALICIOUS', 'ATTACK'].includes(String(result.prediction).toUpperCase());
+    let parsedHost = '';
+    try {
+      parsedHost = new URL(rawUrl).hostname.toLowerCase();
+    } catch {
+      parsedHost = '';
+    }
+    const customMatch = matchCustomBlockedDomain(parsedHost, settings.customBlockedDomains);
     const nowIso = new Date().toISOString();
-    const record = { ...result, timestamp: nowIso };
+
+    // 1. Explicit user-configured blocklist ALWAYS takes precedence and works offline/independently of ML
+    if (customMatch) {
+      const shouldBlock = !isAllowOnceActive(rawUrl);
+      const reasons = [
+        `Blocked by user-configured domain blocklist (USER_CONFIGURED_BLOCKLIST: ${customMatch.domain}).`,
+      ];
+      const record = {
+        status: 'SCANNED',
+        url: rawUrl,
+        classification: 'UNVERIFIED',
+        decision: 'UNVERIFIED',
+        prediction: 'UNVERIFIED',
+        blocking_reason: 'USER_CONFIGURED_BLOCKLIST',
+        custom_domain: customMatch.domain,
+        risk_score: null,
+        model_version: 'url_v3_lr',
+        reasons,
+        timestamp: nowIso,
+      };
+      if (tabId !== null) {
+        await setTabStatus(tabId, record);
+        await updateTabBadge(tabId, shouldBlock ? 'THREAT' : 'UNAVAILABLE');
+      }
+      if (shouldBlock) {
+        await appendBlockedEvent({
+          url: rawUrl,
+          prediction: 'UNVERIFIED (USER_CONFIGURED_BLOCKLIST)',
+          risk_score: null,
+          model_version: 'url_v3_lr',
+          reasons,
+          timestamp: nowIso,
+        });
+      }
+      return {
+        ...record,
+        isThreat: shouldBlock,
+        warningUrl: shouldBlock ? buildWarningPageUrl(rawUrl, record) : null,
+      };
+    }
+
+    const result = await analyzeUrlWithCache(rawUrl, { includeExplanation });
+
+    const classification = result.classification || result.decision || 'UNVERIFIED';
+    const blockingReason = classification === 'MALICIOUS'
+      ? 'CONFIRMED_MALICIOUS'
+      : classification === 'GOVERNMENT_RESTRICTED'
+      ? 'GOVERNMENT_RESTRICTION'
+      : '';
+
+    // 2. Applicable approved government restriction or confirmed malicious threat -> BLOCK
+    const policyBlocks = Boolean(
+      (classification === 'MALICIOUS' && settings.blockMaliciousLinks) ||
+        (classification === 'GOVERNMENT_RESTRICTED' && settings.blockGovernmentRestricted)
+    );
+    const shouldBlock = policyBlocks && !isAllowOnceActive(rawUrl);
+    const isSuspicious = classification === 'SUSPICIOUS';
+    const isUnverified = classification === 'UNVERIFIED';
+    const reasons = result.reasons || [];
+
+    const record = {
+      ...result,
+      classification,
+      decision: classification,
+      blocking_reason: blockingReason,
+      custom_domain: '',
+      reasons,
+      timestamp: nowIso,
+    };
 
     if (tabId !== null) {
       await setTabStatus(tabId, record);
-      await updateTabBadge(tabId, isThreat ? 'THREAT' : 'SAFE');
+      await updateTabBadge(tabId, shouldBlock ? 'THREAT' : (isUnverified || isSuspicious) ? 'UNAVAILABLE' : 'SAFE');
     }
 
     if (!result.fromCache) {
       await appendScanHistory({
         module: 'url',
         url: result.url,
-        prediction: result.prediction,
+        prediction: classification,
         risk_score: result.risk_score,
         model_version: result.model_version,
-        reasons: result.reasons || [],
+        reasons,
         timestamp: nowIso,
       });
 
@@ -93,27 +204,31 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
         sendBrowserTelemetry({
           url: result.url,
           category: actionType,
-          action: isThreat ? 'detected_threat' : 'allowed',
-          prediction: result.prediction,
-          risk_score: result.risk_score,
+          action: shouldBlock ? 'blocked' : isSuspicious ? 'suspicious_warning' : isUnverified ? 'unverified_caution' : 'allowed',
+          prediction: classification,
+          risk_score: result.risk_score || 0,
           model_version: result.model_version,
         }).catch(() => {});
       }
     }
 
-    if (isThreat && settings.blockMaliciousLinks) {
+    if (shouldBlock) {
       await installDynamicBlockRule(result.url, record);
       await appendBlockedEvent({
         url: result.url,
-        prediction: result.prediction,
+        prediction: classification,
         risk_score: result.risk_score,
         model_version: result.model_version,
-        reasons: result.reasons || [],
+        reasons,
         timestamp: nowIso,
       });
     }
 
-    return { ...record, isThreat, warningUrl: isThreat ? buildWarningPageUrl(result.url, record) : null };
+    return {
+      ...record,
+      isThreat: shouldBlock,
+      warningUrl: shouldBlock ? buildWarningPageUrl(result.url, record) : null,
+    };
   } catch (err) {
     const unavailable = {
       status: 'UNAVAILABLE',
@@ -132,36 +247,106 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
   }
 }
 
-export async function evaluateEmailPayload({ subject = '', body = '', links = [] }) {
-  const res = await analyzeEmailContent({ subject, body, links });
-  const nowIso = new Date().toISOString();
+export async function evaluateEmailPayload({
+  messageKey = '',
+  sender = null,
+  subject = '',
+  snippet = '',
+  body = '',
+  links = [],
+  scanScope = 'deep_body',
+  includeExplanation = false,
+  forceRescan = false,
+} = {}) {
+  const settings = await getSettings();
+  if (!settings.protectionEnabled) {
+    return {
+      status: 'DISABLED',
+      classification: 'NOT_SCANNED',
+      prediction: 'NOT_SCANNED',
+      scanScope,
+      emailScanningConsent: Boolean(settings.emailScanningConsent),
+      reasons: ['ThreatFusion protection is disabled in settings.'],
+      linkResults: [],
+      suspiciousLinks: [],
+    };
+  }
 
-  if (res.emailResult) {
-    const isThreat = ['PHISHING', 'MALICIOUS'].includes(String(res.emailResult.prediction).toUpperCase());
-    const suspiciousLinks = (res.linkResults || []).filter((l) =>
-      ['PHISHING', 'MALICIOUS'].includes(String(l.prediction).toUpperCase())
-    );
-    if (isThreat || suspiciousLinks.length > 0) {
+  if (scanScope === 'inbox_preview' && !settings.autoInboxScanEnabled) {
+    return {
+      status: 'DISABLED',
+      classification: 'NOT_SCANNED',
+      prediction: 'NOT_SCANNED',
+      scanScope,
+      emailScanningConsent: Boolean(settings.emailScanningConsent),
+      reasons: ['Automatic inbox scanning is disabled in settings.'],
+      linkResults: [],
+      suspiciousLinks: [],
+    };
+  }
+
+  if (messageKey && scanScope === 'inbox_preview' && !forceRescan) {
+    const cached = await getCachedEmailScan(messageKey);
+    if (cached && cached.emailScanningConsent === Boolean(settings.emailScanningConsent)) {
+      return { ...cached, fromCache: true };
+    }
+  }
+
+  const res = await analyzeEmailContent({
+    messageKey,
+    sender,
+    subject,
+    snippet,
+    body,
+    links,
+    scanScope,
+    includeExplanation,
+  });
+  const nowIso = res.timestamp || new Date().toISOString();
+
+  if (res.status !== 'DISABLED') {
+    const isFailure = res.classification === 'SCAN_UNAVAILABLE';
+    const isSuspicious = ['MALICIOUS', 'GOVERNMENT_RESTRICTED', 'UNVERIFIED'].includes(res.classification);
+    const didScan = Boolean(res.emailResult) || (res.linkResults || []).some((l) => l.status !== 'UNAVAILABLE');
+
+    await incrementEmailStats({
+      emailsScanned: didScan ? 1 : 0,
+      suspiciousEmailsDetected: isSuspicious ? 1 : 0,
+      emailScanFailures: isFailure ? 1 : 0,
+    });
+
+    if (messageKey && res.classification !== 'SCAN_UNAVAILABLE') {
+      await setCachedEmailScan(messageKey, res, settings.cacheTtlMinutes || 30);
+    }
+
+    if (isSuspicious) {
       await appendEmailAlert({
         subjectPreview: subject || 'Gmail Message',
-        prediction: res.emailResult.prediction,
-        risk_score: res.emailResult.risk_score,
-        model_version: res.emailResult.model_version,
-        suspiciousLinkCount: suspiciousLinks.length,
-        reasons: res.emailResult.reasons || [],
+        prediction: res.classification,
+        risk_score: res.risk_score,
+        model_version: res.emailResult?.model_version || 'url_v3_lr',
+        suspiciousLinkCount: (res.suspiciousLinks || []).length,
+        reasons: res.reasons || [],
         timestamp: nowIso,
       });
     }
-    await appendScanHistory({
-      module: 'email',
-      url: `Gmail: ${(subject || 'Message').slice(0, 50)}`,
-      prediction: res.emailResult.prediction,
-      risk_score: res.emailResult.risk_score,
-      model_version: res.emailResult.model_version,
-      reasons: res.emailResult.reasons || [],
-      timestamp: nowIso,
-    });
+
+    if (didScan || isFailure) {
+      await appendScanHistory({
+        module: 'email',
+        url: `Gmail (${scanScope}): ${(subject || 'Message').slice(0, 50)}`,
+        prediction: res.classification,
+        risk_score: res.risk_score,
+        model_version: res.emailResult?.model_version || (res.linkResults?.[0]?.model_version || 'email_policy_v1'),
+        reasons: res.reasons || [],
+        timestamp: nowIso,
+      });
+    }
   }
 
   return res;
+}
+
+export async function recordEmailMovedToSpam() {
+  return incrementEmailStats({ emailsMovedToSpam: 1 });
 }

@@ -42,3 +42,5 @@ malicious_url_detection/datasets/
 MachineLearningCVE/*.csv
 email_phishing_detection/datasets/
 malicious_url_detection/datasets/
+
+chrome://extensions/

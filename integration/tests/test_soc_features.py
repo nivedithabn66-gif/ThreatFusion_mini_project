@@ -196,3 +196,100 @@ def test_security_headers_and_optional_api_key(soc_client, monkeypatch):
     assert soc_client.get("/api/health").status_code == 200
     assert soc_client.get("/api/intelligence/overview").status_code == 401
     assert soc_client.get("/api/intelligence/overview", headers={"X-API-Key": "secret-demo-key"}).status_code == 200
+
+
+def test_copilot_gemini_integration_and_fallbacks(soc_client, monkeypatch):
+    from google import genai
+
+    # Seed an actual URL scan in SQLite
+    r_scan = soc_client.post("/api/url/scan", json={"url": "http://192.168.1.20/paypal-login/verify"})
+    assert r_scan.status_code == 200
+    orig_pred = r_scan.get_json()["prediction"]
+
+    # 1. Missing GEMINI_API_KEY -> grounded fallback
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    r_no_key = soc_client.post("/api/copilot/chat", json={"question": "Summarize the latest scan."})
+    assert r_no_key.status_code == 200
+    assert r_no_key.get_json()["mode"] == "fallback_grounded_analyst"
+
+    # 2. Successful mocked Gemini response
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-gemini-key-for-test")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-2.5-flash")
+
+    class _MockModels:
+        def generate_content(self, **_kwargs):
+            return type("Resp", (), {"text": "Grounded Gemini summary: 192.168.1.20 flagged by url_v3_lr."})()
+
+    class _MockClient:
+        def __init__(self, **_kwargs):
+            self.models = _MockModels()
+
+    monkeypatch.setattr(genai, "Client", _MockClient)
+    r_ok = soc_client.post("/api/copilot/chat", json={"question": "Summarize the latest scan."})
+    assert r_ok.status_code == 200
+    d_ok = r_ok.get_json()
+    assert d_ok["mode"] == "gemini_grounded"
+    assert d_ok["model"] == "gemini-2.5-flash"
+    assert "Grounded Gemini summary" in d_ok["answer"]
+    assert "fake-gemini-key-for-test" not in json.dumps(d_ok)
+
+    # Confirm Gemini did NOT alter stored scan predictions
+    ov = soc_client.get("/api/intelligence/overview").get_json()
+    assert ov["recent_events"][0]["prediction"] == orig_pred
+
+    # 3. Invalid key / 429 rate-limit / timeout outages -> graceful fallback
+    for err in (RuntimeError("403 Forbidden: API key not valid"), RuntimeError("429 RESOURCE_EXHAUSTED"), TimeoutError("timed out")):
+        class _ErrModels:
+            def __init__(self, e):
+                self._e = e
+
+            def generate_content(self, **_kwargs):
+                raise self._e
+
+        class _ErrClient:
+            def __init__(self, **_kwargs):
+                self.models = _ErrModels(err)
+
+        monkeypatch.setattr(genai, "Client", _ErrClient)
+        r_fb = soc_client.post("/api/copilot/chat", json={"question": "Summarize the latest scan."})
+        assert r_fb.status_code == 200
+        d_fb = r_fb.get_json()
+        assert d_fb["mode"] == "fallback_grounded_analyst"
+        assert "fake-gemini-key-for-test" not in json.dumps(d_fb)
+
+    # 4. Bounded retry succeeds after transient 503, and does NOT retry 403 invalid key
+    calls = {"n": 0}
+
+    class _FlakyModels:
+        def generate_content(self, **_kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("503 UNAVAILABLE")
+            return type("Resp", (), {"text": "Recovered after transient 503."})()
+
+    class _FlakyClient:
+        def __init__(self, **_kwargs):
+            self.models = _FlakyModels()
+
+    monkeypatch.setattr(genai, "Client", _FlakyClient)
+    r_rec = soc_client.post("/api/copilot/chat", json={"question": "Summarize the latest scan."})
+    assert r_rec.status_code == 200
+    assert r_rec.get_json()["mode"] == "gemini_grounded"
+    assert calls["n"] == 2
+
+    auth_calls = {"n": 0}
+
+    class _AuthErrModels:
+        def generate_content(self, **_kwargs):
+            auth_calls["n"] += 1
+            raise RuntimeError("403 API_KEY_INVALID")
+
+    class _AuthErrClient:
+        def __init__(self, **_kwargs):
+            self.models = _AuthErrModels()
+
+    monkeypatch.setattr(genai, "Client", _AuthErrClient)
+    r_auth = soc_client.post("/api/copilot/chat", json={"question": "Summarize the latest scan."})
+    assert r_auth.status_code == 200
+    assert r_auth.get_json()["mode"] == "fallback_grounded_analyst"
+    assert auth_calls["n"] == 1

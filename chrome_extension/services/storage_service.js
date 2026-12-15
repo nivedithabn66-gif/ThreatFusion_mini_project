@@ -4,21 +4,79 @@
  * Raw email bodies are NEVER stored persistently.
  */
 
+export const DEFAULT_CUSTOM_BLOCKED_DOMAINS = [
+  { domain: 'hitv.app', includeSubdomains: true, addedAt: '2026-12-15T00:00:00.000Z' },
+  { domain: 'castleapp.com', includeSubdomains: true, addedAt: '2026-12-15T00:00:00.000Z' },
+];
+
+const VALID_DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
 export const DEFAULT_SETTINGS = {
   backendUrl: 'http://127.0.0.1:5000',
-  apiKey: '',
   protectionEnabled: true,
   urlScanningEnabled: true,
   emailScanningConsent: false, // Explicit opt-in required before inspecting Gmail text
+  autoInboxScanEnabled: true,
+  preOpenProtectionEnabled: true,
+  suspiciousEmailWarningsEnabled: true,
   telemetryEnabled: true,
   blockMaliciousLinks: true,
+  blockGovernmentRestricted: true,
+  blockSuspiciousSites: false,
+  blockUnverifiedSites: false,
+  customBlockedDomains: DEFAULT_CUSTOM_BLOCKED_DOMAINS,
+  countryCode: 'IN',
+  vpnMode: false,
   theme: 'light', // Default theme: Light
   cacheTtlMinutes: 30,
 };
 
+export function normalizeDomainEntry(raw) {
+  const domain = String(typeof raw === 'string' ? raw : raw?.domain || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    .split('?')[0]
+    .split('#')[0]
+    .split(':')[0]
+    .replace(/^\*\./, '')
+    .replace(/\.+$/, '');
+  if (!domain || !VALID_DOMAIN_RE.test(domain)) return null;
+  const includeSubdomains = typeof raw === 'object' && raw !== null
+    ? Boolean(raw.includeSubdomains ?? true)
+    : true;
+  const addedAt = (typeof raw === 'object' && raw?.addedAt) || new Date().toISOString();
+  return { domain, includeSubdomains, addedAt };
+}
+
+export function matchCustomBlockedDomain(hostname, customBlockedDomains = []) {
+  const host = String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!host) return null;
+  for (const entry of customBlockedDomains || []) {
+    const norm = normalizeDomainEntry(entry);
+    if (!norm) continue;
+    if (host === norm.domain) {
+      return norm;
+    }
+    if (norm.includeSubdomains && host.endsWith(`.${norm.domain}`)) {
+      return norm;
+    }
+  }
+  return null;
+}
+
 const MAX_HISTORY = 150;
 const MAX_ALERTS = 100;
 const MAX_CACHE_ENTRIES = 300;
+const MAX_EMAIL_CACHE_ENTRIES = 200;
+
+export const DEFAULT_EMAIL_STATS = {
+  emailsScanned: 0,
+  suspiciousEmailsDetected: 0,
+  emailsMovedToSpam: 0,
+  emailScanFailures: 0,
+};
 
 export async function getSettings() {
   const res = await chrome.storage.local.get('tf_settings');
@@ -137,12 +195,96 @@ export async function getTabStatus(tabId) {
   return map[String(tabId)] || null;
 }
 
+export async function getEmailStats() {
+  const res = await chrome.storage.local.get('tf_email_stats');
+  return { ...DEFAULT_EMAIL_STATS, ...(res.tf_email_stats || {}) };
+}
+
+export async function incrementEmailStats(deltas = {}) {
+  const current = await getEmailStats();
+  const next = {
+    emailsScanned: current.emailsScanned + Number(deltas.emailsScanned || 0),
+    suspiciousEmailsDetected: current.suspiciousEmailsDetected + Number(deltas.suspiciousEmailsDetected || 0),
+    emailsMovedToSpam: current.emailsMovedToSpam + Number(deltas.emailsMovedToSpam || 0),
+    emailScanFailures: current.emailScanFailures + Number(deltas.emailScanFailures || 0),
+  };
+  await chrome.storage.local.set({ tf_email_stats: next });
+  return next;
+}
+
+function sanitizeEmailScanRecord(result) {
+  if (!result || typeof result !== 'object') return null;
+  // Never store raw email body or snippet persistently
+  return {
+    messageKey: String(result.messageKey || ''),
+    classification: result.classification || 'UNVERIFIED',
+    emailClassification: result.emailClassification || 'NOT_SCANNED',
+    urlClassification: result.urlClassification || 'NOT_SCANNED',
+    scanScope: result.scanScope || 'inbox_preview',
+    status: result.status || 'SCANNED',
+    senderDisplay: String(result.senderDisplay || '').slice(0, 120),
+    senderEmail: String(result.senderEmail || '').slice(0, 120),
+    subjectPreview: String(result.subjectPreview || '').slice(0, 120),
+    risk_score: result.risk_score ?? null,
+    reasons: Array.isArray(result.reasons) ? result.reasons.slice(0, 6) : [],
+    suspiciousLinks: Array.isArray(result.suspiciousLinks)
+      ? result.suspiciousLinks.slice(0, 10).map((l) => ({
+          url: l.url,
+          classification: l.classification || l.prediction,
+          risk_score: l.risk_score ?? null,
+        }))
+      : [],
+    emailScanningConsent: Boolean(result.emailScanningConsent),
+    timestamp: result.timestamp || new Date().toISOString(),
+  };
+}
+
+export async function getCachedEmailScan(messageKey) {
+  if (!messageKey) return null;
+  const res = await chrome.storage.local.get('tf_email_scan_cache');
+  const cache = res.tf_email_scan_cache || {};
+  const entry = cache[messageKey];
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    delete cache[messageKey];
+    await chrome.storage.local.set({ tf_email_scan_cache: cache });
+    return null;
+  }
+  return entry.result;
+}
+
+export async function setCachedEmailScan(messageKey, result, ttlMinutes = 30) {
+  if (!messageKey) return;
+  const sanitized = sanitizeEmailScanRecord({ ...result, messageKey });
+  if (!sanitized) return;
+  const res = await chrome.storage.local.get('tf_email_scan_cache');
+  const cache = res.tf_email_scan_cache || {};
+  const keys = Object.keys(cache);
+  if (keys.length >= MAX_EMAIL_CACHE_ENTRIES) {
+    let oldestKey = keys[0];
+    for (const k of keys) {
+      if ((cache[k]?.cachedAt || 0) < (cache[oldestKey]?.cachedAt || 0)) {
+        oldestKey = k;
+      }
+    }
+    delete cache[oldestKey];
+  }
+  cache[messageKey] = {
+    result: sanitized,
+    cachedAt: Date.now(),
+    expiresAt: Date.now() + ttlMinutes * 60 * 1000,
+  };
+  await chrome.storage.local.set({ tf_email_scan_cache: cache });
+}
+
 export async function clearAllExtensionData() {
   await chrome.storage.local.set({
     tf_url_cache: {},
+    tf_email_scan_cache: {},
     tf_scan_history: [],
     tf_blocked_events: [],
     tf_email_alerts: [],
+    tf_email_stats: { ...DEFAULT_EMAIL_STATS },
     tf_tab_status: {},
   });
 }

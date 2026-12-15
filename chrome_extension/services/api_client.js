@@ -1,6 +1,6 @@
 /**
  * Backend API client for ThreatFusion AI Flask service.
- * Uses configurable backendUrl and optional X-API-Key stored in chrome.storage.local.
+ * Uses configurable backendUrl without embedding any shared API secret.
  */
 
 import { getSettings } from './storage_service.js';
@@ -12,27 +12,45 @@ async function requestJson(path, options = {}) {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
   };
-  if (settings.apiKey && settings.apiKey.trim()) {
-    headers['X-API-Key'] = settings.apiKey.trim();
-  }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), options.timeoutMs || 8000);
-  try {
-    const resp = await fetch(`${baseUrl}${path}`, {
-      method: options.method || 'GET',
-      headers,
-      body: options.body ? JSON.stringify(options.body) : undefined,
-      signal: controller.signal,
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data.error || `Backend returned HTTP ${resp.status}`);
+  const maxRetries = Math.min(Math.max(Number(options.retries ?? 1), 0), 2);
+  const timeoutMs = Number(options.timeoutMs || 8000);
+  let lastError = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(`${baseUrl}${path}`, {
+        method: options.method || 'GET',
+        headers,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        signal: controller.signal,
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const err = new Error(data.error || `Backend returned HTTP ${resp.status}`);
+        err.status = resp.status;
+        if (resp.status >= 500 && attempt < maxRetries) {
+          lastError = err;
+          await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+          continue;
+        }
+        throw err;
+      }
+      return data;
+    } catch (err) {
+      lastError = err?.name === 'AbortError' ? new Error(`Backend request timed out after ${timeoutMs}ms`) : err;
+      if (attempt < maxRetries && (!err?.status || err.status >= 500)) {
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        continue;
+      }
+      throw lastError;
+    } finally {
+      clearTimeout(timeout);
     }
-    return data;
-  } finally {
-    clearTimeout(timeout);
   }
+  throw lastError || new Error('Backend request failed');
 }
 
 export async function checkBackendHealth() {
@@ -44,6 +62,17 @@ export async function scanUrlBackend(url) {
     method: 'POST',
     body: { url },
   });
+}
+
+export async function verifyUrlBackend(url, { countryCode = 'UNKNOWN', vpnDetected = false } = {}) {
+  return requestJson('/api/url/verify', {
+    method: 'POST',
+    body: { url, country_code: countryCode, vpn_detected: vpnDetected },
+  });
+}
+
+export async function fetchProvidersStatusBackend() {
+  return requestJson('/api/verification/providers');
 }
 
 export async function explainUrlBackend(url) {

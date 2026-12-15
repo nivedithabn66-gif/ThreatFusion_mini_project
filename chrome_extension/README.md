@@ -14,17 +14,18 @@ An independent Manifest V3 Chrome extension that connects browser navigation, li
 2. Open Chrome and navigate to `chrome://extensions/`.
 3. Enable **Developer mode** (top-right toggle).
 4. Click **Load unpacked** and select the `chrome_extension/` directory.
-5. Pin **ThreatFusion AI — Browser Protection** to the Chrome toolbar.
+5. Copy the generated **Extension ID** from `chrome://extensions/` and set `THREATFUSION_EXTENSION_IDS=<your-extension-id>` when running the backend so CORS is restricted to your extension ID only (arbitrary `chrome-extension://*` origins are blocked).
+6. Pin **ThreatFusion AI — Browser Protection** to the Chrome toolbar.
 
 ---
 
-## 2. Configuration & Privacy Controls
+## 2. Configuration, Authentication & Privacy Controls
 
 Open the **Extension Dashboard** from the popup (**Open Dashboard**) to configure:
 - **Backend API URL**: Defaults to `http://127.0.0.1:5000` (use HTTPS for remote deployments).
-- **Optional API Key**: Stored locally in `chrome.storage.local` (never hardcoded in extension JavaScript).
-- **URL Scanning & Blocking**: Toggle automatic URL scanning and pre-navigation blocking (`declarativeNetRequest` + warning interstitial).
-- **Email Content Scanning Consent (Opt-In)**: Disabled by default. Enable explicitly to allow Gmail subject/body inspection via `POST /api/email/scan`. Raw email bodies are **never** stored persistently.
+- **No Shared Secrets in Extension**: Shared backend API keys are intentionally not stored in `chrome.storage.local` or extension JavaScript. For distributed deployments, use per-user OAuth2/OIDC or short-lived user-scoped session tokens rather than embedding a shared secret in client extension code.
+- **URL Scanning & Blocking**: Toggle automatic URL scanning and pre-navigation blocking (`declarativeNetRequest` + warning interstitial, capped at 50 dynamic rules).
+- **Email Content Scanning Consent (Opt-In)**: Disabled by default. Enable explicitly to allow Gmail subject/body inspection via `POST /api/email/scan`. Raw email bodies are **never** stored persistently. (Outlook Web is not yet implemented.)
 - **Browser Telemetry**: Sends navigation metadata (`url`, `domain`, `category`, `action`) to `POST /api/extension/telemetry` for SOC correlation, kept strictly separate from CIC-IDS2017 network-flow XGBoost telemetry.
 - **Theme**: Light mode by default; Dark mode supported across Popup, Warning Page, and Dashboard.
 

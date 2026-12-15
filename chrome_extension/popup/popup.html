@@ -27,7 +27,7 @@
 
     <section class="status-card" id="statusCard">
       <div class="status-row">
-        <span class="label">Current Site</span>
+        <span class="label">Current Site <span id="strictModePill" class="pill pill-muted" style="margin-left:6px;font-size:10px;">Strict: OFF</span></span>
         <span id="backendPill" class="pill pill-muted">Checking backend...</span>
       </div>
       <div id="currentUrl" class="url-text">Loading active tab...</div>
@@ -51,7 +51,37 @@
       </div>
     </section>
 
+    <section class="gmail-card">
+      <div class="section-title">Gmail Pre-Open Protection</div>
+      <div class="toggle-list">
+        <label class="toggle-row">
+          <span>Automatic Inbox Scanning</span>
+          <input type="checkbox" id="autoInboxScanToggle" />
+        </label>
+        <label class="toggle-row">
+          <span>Email Scanning Consent</span>
+          <input type="checkbox" id="emailConsentToggle" />
+        </label>
+        <label class="toggle-row">
+          <span>Pre-Open Protection</span>
+          <input type="checkbox" id="preOpenToggle" />
+        </label>
+        <label class="toggle-row">
+          <span>Suspicious Email Warnings</span>
+          <input type="checkbox" id="emailWarningsToggle" />
+        </label>
+      </div>
+      <div class="mini-stats-grid">
+        <div class="mini-stat"><span class="mini-lbl">Scanned</span><span id="statEmailsScanned" class="mini-val">0</span></div>
+        <div class="mini-stat"><span class="mini-lbl">Suspicious</span><span id="statSuspiciousEmails" class="mini-val warn">0</span></div>
+        <div class="mini-stat"><span class="mini-lbl">To Spam</span><span id="statMovedToSpam" class="mini-val danger">0</span></div>
+        <div class="mini-stat"><span class="mini-lbl">Failures</span><span id="statScanFailures" class="mini-val">0</span></div>
+      </div>
+    </section>
+
     <section class="alerts-card">
+      <div class="section-title">Custom Blocked Domains</div>
+      <div id="customBlocklistSummary" class="reasons-box" style="margin-bottom:8px;">None</div>
       <div class="section-title">Recent Browser Alerts</div>
       <ul id="recentAlertsList" class="alerts-list">
         <li class="muted-item">No recent threat alerts.</li>

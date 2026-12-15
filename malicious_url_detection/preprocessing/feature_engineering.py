@@ -74,6 +74,48 @@ SUSPICIOUS_TLDS = {
     "link", "info", "ru", "pw", "cc", "su", "buzz", "rest",
 }
 
+TWO_PART_PUBLIC_SUFFIXES = {
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "co.in", "net.in", "org.in",
+    "com.au", "net.au", "org.au", "co.jp", "ne.jp", "or.jp", "com.br",
+    "co.za", "com.mx", "com.sg", "com.hk", "co.kr", "com.tw",
+}
+
+
+def extract_registrable_sld(hostname: str) -> str:
+    """Extract the registrable second-level domain label (SLD) offline."""
+    if not hostname or _is_ip_address(hostname):
+        return ""
+    parts = [p for p in hostname.lower().split(".") if p]
+    if len(parts) < 2:
+        return ""
+    if len(parts) >= 3 and f"{parts[-2]}.{parts[-1]}" in TWO_PART_PUBLIC_SUFFIXES:
+        return parts[-3]
+    return parts[-2]
+
+
+def analyze_brand_context(hostname: str, path: str, query: str) -> Dict[str, Any]:
+    """Distinguish own-brand domain from hostname impersonation, path, or query usage."""
+    host_l = (hostname or "").lower()
+    path_l = (path or "").lower()
+    query_l = (query or "").lower()
+    sld = extract_registrable_sld(host_l)
+
+    own_brand = 1 if sld in SENSITIVE_BRANDS else 0
+    impersonated_brands = [br for br in SENSITIVE_BRANDS if br in host_l and br != sld]
+    path_brands = [br for br in SENSITIVE_BRANDS if br in path_l and br != sld]
+    query_brands = [br for br in SENSITIVE_BRANDS if br in query_l and br != sld]
+
+    return {
+        "sld": sld,
+        "is_own_brand_domain": float(own_brand),
+        "brand_impersonation_hostname": float(len(impersonated_brands)),
+        "brand_in_path": float(len(path_brands)),
+        "brand_in_query": float(len(query_brands)),
+        "impersonated_brands": impersonated_brands,
+        "path_brands": path_brands,
+        "query_brands": query_brands,
+    }
+
 
 def _shannon_entropy(text: str) -> float:
     if not text:
@@ -169,6 +211,7 @@ def extract_url_features(url: str) -> Dict[str, float]:
 
     keyword_hits = sum(1 for kw in SUSPICIOUS_KEYWORDS if kw in lower_url)
     brand_hits = sum(1 for br in SENSITIVE_BRANDS if br in lower_url)
+    brand_ctx = analyze_brand_context(hostname, path, query)
 
     has_punycode = 1 if "xn--" in hostname else 0
     bare_host = hostname[4:] if hostname.startswith("www.") else hostname
@@ -219,7 +262,28 @@ def extract_url_features(url: str) -> Dict[str, float]:
     }
 
 
+def extract_url_features_v3(url: str) -> Dict[str, float]:
+    """Extract 39 domain-aware lexical features (V3) without altering V1/V2 extract_url_features keys."""
+    base = extract_url_features(url)
+    cleaned = str(url).strip()
+    parse_target = cleaned if "://" in cleaned else f"http://{cleaned}"
+    try:
+        parsed = urlsplit(parse_target)
+        hostname = (parsed.hostname or "").lower()
+        path = parsed.path or ""
+        query = parsed.query or ""
+    except ValueError:
+        hostname, path, query = "", "", ""
+    brand_ctx = analyze_brand_context(hostname, path, query)
+    v3_feats = {k: v for k, v in base.items() if k not in ("has_www", "sensitive_brand_count")}
+    v3_feats["brand_impersonation_hostname"] = brand_ctx["brand_impersonation_hostname"]
+    v3_feats["brand_in_path"] = brand_ctx["brand_in_path"]
+    v3_feats["brand_in_query"] = brand_ctx["brand_in_query"]
+    return v3_feats
+
+
 LEXICAL_FEATURE_NAMES: List[str] = list(extract_url_features("https://www.example.com/path?a=1").keys())
+LEXICAL_FEATURE_NAMES_V3: List[str] = list(extract_url_features_v3("https://www.example.com/path?a=1").keys())
 
 
 class URLFeatureExtractor(BaseEstimator, TransformerMixin):
@@ -240,8 +304,9 @@ class URLFeatureExtractor(BaseEstimator, TransformerMixin):
             urls = list(X)
 
         rows = []
+        use_v3 = any(k in self.feature_names for k in ("brand_impersonation_hostname", "brand_in_path", "brand_in_query"))
         for u in urls:
-            feats = extract_url_features(str(u))
+            feats = extract_url_features_v3(str(u)) if use_v3 else extract_url_features(str(u))
             rows.append([feats[k] for k in self.feature_names])
         return np.asarray(rows, dtype=np.float32)
 

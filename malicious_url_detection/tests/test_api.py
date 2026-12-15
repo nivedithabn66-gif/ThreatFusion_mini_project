@@ -61,6 +61,55 @@ def test_url_scan_endpoint_valid_urls(client):
     assert len(d3["results"]) == 2
 
 
+def test_domain_aware_brand_and_three_state_regression(client):
+    # 1. Five previously reported legitimate URLs must be BENIGN
+    for u in (
+        "https://web.whatsapp.com/",
+        "https://www.google.com/",
+        "https://www.youtube.com/",
+        "https://github.com/",
+        "https://www.microsoft.com/",
+        "https://www.amazon.in/",
+        "https://example.org/",
+    ):
+        r = client.post("/api/url/scan", json={"url": u})
+        assert r.status_code == 200
+        d = r.get_json()
+        assert d["prediction"] == "BENIGN", f"Unexpected {d['prediction']} for {u}: {d}"
+        assert "Contains sensitive brand name in URL string" not in d["reasons"]
+
+    # 2. Brand impersonation in hostname -> PHISHING
+    r_imp = client.post("/api/url/scan", json={"url": "https://whatsapp-account-verification.example/login"})
+    assert r_imp.status_code == 200
+    d_imp = r_imp.get_json()
+    assert d_imp["prediction"] == "PHISHING"
+    assert any("impersonation" in reason.lower() for reason in d_imp["reasons"])
+
+    # 3. Brand + login in path -> PHISHING
+    r_path = client.post("/api/url/scan", json={"url": "https://example.com/whatsapp/login"})
+    assert r_path.status_code == 200
+    d_path = r_path.get_json()
+    assert d_path["prediction"] == "PHISHING"
+    assert any("path" in reason.lower() for reason in d_path["reasons"])
+
+    # 4. Brand in query parameter -> UNCERTAIN (not blindly BENIGN or confirmed PHISHING)
+    r_q = client.post("/api/url/scan", json={"url": "https://example.com/?redirect=whatsapp"})
+    assert r_q.status_code == 200
+    d_q = r_q.get_json()
+    assert d_q["prediction"] == "UNCERTAIN"
+    assert any("query" in reason.lower() for reason in d_q["reasons"])
+
+    # 5. Official auth URLs without secondary phishing evidence -> UNCERTAIN (never PHISHING)
+    for auth_u in (
+        "https://github.com/login",
+        "https://accounts.google.com/signin",
+        "https://login.microsoftonline.com/",
+    ):
+        r_a = client.post("/api/url/scan", json={"url": auth_u})
+        assert r_a.status_code == 200
+        assert r_a.get_json()["prediction"] == "UNCERTAIN"
+
+
 def test_url_scan_endpoint_invalid_inputs(client):
     assert client.post("/api/url/scan", data="plain text").status_code == 400
     assert client.post("/api/url/scan", json={}).status_code == 400

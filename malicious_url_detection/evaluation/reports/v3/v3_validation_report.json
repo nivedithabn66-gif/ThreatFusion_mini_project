@@ -1,0 +1,116 @@
+{
+  "v2_validation_at_0.50": {
+    "threshold": 0.5,
+    "precision": 0.9393,
+    "recall": 0.9244,
+    "f1": 0.9318,
+    "roc_auc": 0.9828,
+    "pr_auc": 0.9795,
+    "fpr": 0.0288,
+    "fnr": 0.0756,
+    "https_benign_fpr": 0.0287,
+    "https_fp_count": 1810,
+    "https_benign_count": 63070,
+    "brand_impersonation_recall": 0.9729,
+    "confusion_matrix": [
+      [
+        61260,
+        1814
+      ],
+      [
+        2296,
+        28077
+      ]
+    ]
+  },
+  "v3_validation_at_0.50": {
+    "threshold": 0.5,
+    "precision": 0.939,
+    "recall": 0.9241,
+    "f1": 0.9315,
+    "roc_auc": 0.9829,
+    "pr_auc": 0.9795,
+    "fpr": 0.0289,
+    "fnr": 0.0759,
+    "https_benign_fpr": 0.0288,
+    "https_fp_count": 1819,
+    "https_benign_count": 63070,
+    "brand_impersonation_recall": 0.9812,
+    "confusion_matrix": [
+      [
+        61251,
+        1823
+      ],
+      [
+        2306,
+        28067
+      ]
+    ]
+  },
+  "v3_validation_at_0.70": {
+    "threshold": 0.7,
+    "precision": 0.972,
+    "recall": 0.8919,
+    "f1": 0.9303,
+    "roc_auc": 0.9829,
+    "pr_auc": 0.9795,
+    "fpr": 0.0124,
+    "fnr": 0.1081,
+    "https_benign_fpr": 0.0123,
+    "https_fp_count": 776,
+    "https_benign_count": 63070,
+    "brand_impersonation_recall": 0.9729,
+    "confusion_matrix": [
+      [
+        62294,
+        780
+      ],
+      [
+        3282,
+        27091
+      ]
+    ]
+  },
+  "probe_predictions": [
+    {
+      "url": "https://web.whatsapp.com/",
+      "risk_score": 15.5
+    },
+    {
+      "url": "https://www.google.com/",
+      "risk_score": 4.74
+    },
+    {
+      "url": "https://www.youtube.com/",
+      "risk_score": 7.61
+    },
+    {
+      "url": "https://github.com/",
+      "risk_score": 32.98
+    },
+    {
+      "url": "https://www.microsoft.com/",
+      "risk_score": 7.28
+    },
+    {
+      "url": "https://www.amazon.in/",
+      "risk_score": 8.89
+    },
+    {
+      "url": "https://whatsapp-account-verification.example/login",
+      "risk_score": 100.0
+    },
+    {
+      "url": "https://example.com/whatsapp/login",
+      "risk_score": 98.28
+    },
+    {
+      "url": "https://example.com/?redirect=whatsapp",
+      "risk_score": 47.91
+    },
+    {
+      "url": "http://192.168.1.20/paypal-login-verify/secure/account.php",
+      "risk_score": 100.0
+    }
+  ]
+}

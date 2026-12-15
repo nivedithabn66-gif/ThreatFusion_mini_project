@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "threatfusion.db"
 
@@ -18,10 +19,19 @@ def get_db_path() -> Path:
     return p
 
 
-def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(get_db_path()), check_same_thread=False)
+@contextmanager
+def get_connection() -> Iterator[sqlite3.Connection]:
+    """Open a configured SQLite connection, manage transaction, and always close."""
+    conn = sqlite3.connect(str(get_db_path()), timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA foreign_keys=ON")
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def init_db() -> None:
@@ -91,11 +101,46 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS government_restrictions (
+                restriction_id TEXT PRIMARY KEY,
+                country_code TEXT NOT NULL,
+                authority TEXT NOT NULL,
+                legal_basis TEXT NOT NULL,
+                order_reference TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                document_sha256 TEXT NOT NULL,
+                scope TEXT NOT NULL,
+                target TEXT NOT NULL,
+                review_status TEXT NOT NULL,
+                effective_date TEXT NOT NULL,
+                expires_at TEXT,
+                submitted_by TEXT NOT NULL,
+                approved_by TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS restriction_audit_log (
+                audit_id TEXT PRIMARY KEY,
+                restriction_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                performed_by TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                previous_status TEXT,
+                new_status TEXT NOT NULL,
+                reason TEXT,
+                FOREIGN KEY (restriction_id) REFERENCES government_restrictions(restriction_id)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_scan_events_ts ON scan_events(timestamp DESC);
             CREATE INDEX IF NOT EXISTS idx_scan_events_mod ON scan_events(module);
             CREATE INDEX IF NOT EXISTS idx_scan_events_inc ON scan_events(incident_id);
             CREATE INDEX IF NOT EXISTS idx_incidents_updated ON incidents(updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_tested_samples_mod ON tested_samples(module, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_gov_restr_country_status ON government_restrictions(country_code, review_status);
+            CREATE INDEX IF NOT EXISTS idx_gov_restr_target ON government_restrictions(target);
+            CREATE INDEX IF NOT EXISTS idx_gov_restr_status_exp ON government_restrictions(review_status, expires_at);
+            CREATE INDEX IF NOT EXISTS idx_restr_audit_id_ts ON restriction_audit_log(restriction_id, timestamp DESC);
             """
         )
 
@@ -335,3 +380,213 @@ def update_tested_sample_label(sample_id: str, analyst_label: str) -> bool:
             (analyst_label, sample_id),
         )
         return cur.rowcount > 0
+
+
+# ---------------------------------------------------------------------------
+# Government Restriction Registry & Audit Log (Step 2B)
+# ---------------------------------------------------------------------------
+
+def insert_restriction_with_audit(
+    record: Dict[str, Any], audit_entry: Dict[str, Any]
+) -> None:
+    """Insert a new government restriction and its initial audit entry atomically."""
+    init_db()
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO government_restrictions (
+                restriction_id, country_code, authority, legal_basis,
+                order_reference, source_url, document_sha256, scope, target,
+                review_status, effective_date, expires_at, submitted_by,
+                approved_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                record["restriction_id"],
+                record["country_code"],
+                record["authority"],
+                record["legal_basis"],
+                record["order_reference"],
+                record["source_url"],
+                record["document_sha256"],
+                record["scope"],
+                record["target"],
+                record["review_status"],
+                record["effective_date"],
+                record.get("expires_at"),
+                record["submitted_by"],
+                record.get("approved_by"),
+                record["created_at"],
+                record["updated_at"],
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO restriction_audit_log (
+                audit_id, restriction_id, action, performed_by,
+                timestamp, previous_status, new_status, reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                audit_entry["audit_id"],
+                audit_entry["restriction_id"],
+                audit_entry["action"],
+                audit_entry["performed_by"],
+                audit_entry["timestamp"],
+                audit_entry.get("previous_status"),
+                audit_entry["new_status"],
+                audit_entry.get("reason", ""),
+            ),
+        )
+
+
+def get_restriction(restriction_id: str) -> Optional[Dict[str, Any]]:
+    init_db()
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM government_restrictions WHERE restriction_id = ?",
+            (restriction_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def list_restrictions(
+    country_code: Optional[str] = None,
+    review_status: Optional[str] = None,
+    limit: int = 200,
+) -> List[Dict[str, Any]]:
+    init_db()
+    query = "SELECT * FROM government_restrictions WHERE 1=1"
+    params: List[Any] = []
+    if country_code:
+        query += " AND UPPER(country_code) = UPPER(?)"
+        params.append(country_code)
+    if review_status:
+        query += " AND review_status = ?"
+        params.append(review_status)
+    query += " ORDER BY created_at DESC LIMIT ?"
+    params.append(int(limit))
+    with get_connection() as conn:
+        rows = conn.execute(query, params).fetchall()
+    return [dict(r) for r in rows]
+
+
+def transition_restriction_status(
+    restriction_id: str,
+    new_status: str,
+    action: str,
+    performed_by: str,
+    audit_id: str,
+    timestamp: str,
+    reason: str = "",
+    approved_by: Optional[str] = None,
+    expected_previous_statuses: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Atomically transition a restriction's review_status and write an audit log entry."""
+    init_db()
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM government_restrictions WHERE restriction_id = ?",
+            (restriction_id,),
+        ).fetchone()
+        if not row:
+            raise LookupError(f"Restriction '{restriction_id}' not found.")
+        current = dict(row)
+        prev_status = current["review_status"]
+        if expected_previous_statuses and prev_status not in expected_previous_statuses:
+            raise ValueError(
+                f"Cannot transition from '{prev_status}' to '{new_status}'; "
+                f"expected one of {expected_previous_statuses}."
+            )
+        new_approved_by = approved_by if approved_by is not None else current.get("approved_by")
+        conn.execute(
+            """
+            UPDATE government_restrictions
+            SET review_status = ?, approved_by = ?, updated_at = ?
+            WHERE restriction_id = ?
+            """,
+            (new_status, new_approved_by, timestamp, restriction_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO restriction_audit_log (
+                audit_id, restriction_id, action, performed_by,
+                timestamp, previous_status, new_status, reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                audit_id,
+                restriction_id,
+                action,
+                performed_by,
+                timestamp,
+                prev_status,
+                new_status,
+                reason,
+            ),
+        )
+        updated = conn.execute(
+            "SELECT * FROM government_restrictions WHERE restriction_id = ?",
+            (restriction_id,),
+        ).fetchone()
+    return dict(updated)
+
+
+def expire_outdated_restrictions(now_iso: str, audit_id_fn: Any) -> int:
+    """Idempotently mark APPROVED restrictions with expires_at <= now_iso as EXPIRED and audit each."""
+    init_db()
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT restriction_id, expires_at FROM government_restrictions
+            WHERE review_status = 'APPROVED'
+              AND expires_at IS NOT NULL
+              AND expires_at != ''
+            """
+        ).fetchall()
+        expired_ids: List[str] = []
+        for r in rows:
+            if r["expires_at"] <= now_iso:
+                expired_ids.append(r["restriction_id"])
+        for rid in expired_ids:
+            conn.execute(
+                """
+                UPDATE government_restrictions
+                SET review_status = 'EXPIRED', updated_at = ?
+                WHERE restriction_id = ? AND review_status = 'APPROVED'
+                """,
+                (now_iso, rid),
+            )
+            conn.execute(
+                """
+                INSERT INTO restriction_audit_log (
+                    audit_id, restriction_id, action, performed_by,
+                    timestamp, previous_status, new_status, reason
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    audit_id_fn(),
+                    rid,
+                    "AUTO_EXPIRE",
+                    "system:expiration_job",
+                    now_iso,
+                    "APPROVED",
+                    "EXPIRED",
+                    f"Restriction expired at or before {now_iso}.",
+                ),
+            )
+    return len(expired_ids)
+
+
+def get_restriction_audit_log(restriction_id: str) -> List[Dict[str, Any]]:
+    init_db()
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM restriction_audit_log
+            WHERE restriction_id = ?
+            ORDER BY timestamp ASC, audit_id ASC
+            """,
+            (restriction_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.request
 from typing import Any, Dict, List
 
@@ -99,6 +100,122 @@ def _fallback_grounded_response(question: str, ctx: Dict[str, Any]) -> Dict[str,
     }
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
+def _minimize_context_for_llm(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """Send only minimal, read-only SOC metadata (no secrets, tokens, or raw email bodies)."""
+    inc = ctx.get("focused_incident")
+    min_inc = None
+    if isinstance(inc, dict):
+        min_inc = {
+            "incident_id": inc.get("incident_id"),
+            "severity": inc.get("severity"),
+            "risk_score": inc.get("risk_score"),
+            "status": inc.get("status"),
+            "summary": inc.get("summary"),
+            "evidence": (inc.get("evidence") or [])[:5],
+            "indicators": (inc.get("indicators") or [])[:6],
+        }
+    scans = []
+    for s in (ctx.get("relevant_scans") or [])[:4]:
+        exp = s.get("explainability") or {}
+        scans.append(
+            {
+                "event_id": s.get("event_id"),
+                "module": s.get("module"),
+                "prediction": s.get("prediction"),
+                "risk_score": s.get("risk_score"),
+                "model_version": s.get("model_version"),
+                "top_features": (exp.get("top_features") or [])[:4],
+            }
+        )
+    return {
+        "soc_summary": ctx.get("soc_summary"),
+        "focused_incident": min_inc,
+        "relevant_scans": scans,
+    }
+
+
+def _call_gemini(question: str, ctx: Dict[str, Any], api_key: str) -> Dict[str, Any]:
+    """Call Google Gemini Developer API via official google-genai SDK with strict grounding."""
+    from google import genai
+    from google.genai import types
+
+    model_name = (os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    min_ctx = _minimize_context_for_llm(ctx)
+    system_instruction = (
+        "You are ThreatFusion AI Security Copilot. Answer strictly using the provided read-only JSON context. "
+        "Explain email, URL, and network detection results and summarize incidents with actionable defensive steps. "
+        "Clearly distinguish confirmed threats (MALICIOUS, PHISHING, ATTACK, GOVERNMENT_RESTRICTED) from "
+        "unverified or borderline results (UNVERIFIED, UNCERTAIN). "
+        "Never invent scan results, incidents, or threat intelligence, and never override ML or verification classifications."
+    )
+
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=15000),
+    )
+    gen_cfg = types.GenerateContentConfig(
+        system_instruction=system_instruction,
+        temperature=0.2,
+        max_output_tokens=500,
+    )
+    contents_str = f"Context:\n{json.dumps(min_ctx)}\n\nQuestion: {question}"
+    deadline = time.monotonic() + 18.0
+    max_attempts = 3
+    response = None
+
+    for attempt in range(max_attempts):
+        remaining_ms = max(2000, int((deadline - time.monotonic()) * 1000))
+        if attempt > 0:
+            client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=remaining_ms))
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=contents_str,
+                config=gen_cfg,
+            )
+            break
+        except Exception as exc:
+            err_str = str(exc).upper()
+            # Never retry invalid API key / auth errors
+            if any(tok in err_str for tok in ("401", "403", "API_KEY_INVALID", "API KEY NOT VALID", "UNAUTHENTICATED", "PERMISSION_DENIED")):
+                raise
+            # Model not found fallback
+            if "404" in err_str and "NOT_FOUND" in err_str and model_name != DEFAULT_GEMINI_MODEL:
+                model_name = DEFAULT_GEMINI_MODEL
+                continue
+            # Bounded retry with backoff only for transient 429 / 503 / UNAVAILABLE
+            is_transient = any(tok in err_str for tok in ("429", "503", "UNAVAILABLE", "RESOURCE_EXHAUSTED"))
+            if is_transient and attempt < max_attempts - 1 and time.monotonic() < deadline - 2.0:
+                time.sleep(min(0.5 * (2**attempt), max(0.0, deadline - time.monotonic() - 2.0)))
+                continue
+            raise
+    text = (getattr(response, "text", None) or "").strip()
+    if not text:
+        raise RuntimeError("Empty response from Gemini API.")
+
+    refs: List[str] = []
+    if min_ctx.get("focused_incident") and min_ctx["focused_incident"].get("incident_id"):
+        refs.append(min_ctx["focused_incident"]["incident_id"])
+    for s in min_ctx.get("relevant_scans") or []:
+        if s.get("event_id"):
+            refs.append(s["event_id"])
+
+    return {
+        "answer": text,
+        "mode": "gemini_grounded",
+        "model": model_name,
+        "references": sorted(set(refs)),
+        "suggested_steps": [
+            "Verify matched indicators in Threat Intelligence and Threat Graph.",
+            "Confirm analyst verdict in the Incident panel before taking permanent action.",
+        ],
+        "ai_disclaimer": f"AI-generated explanation (Gemini {model_name}) grounded in ThreatFusion AI SQLite records.",
+    }
+
+
 def _call_optional_openai(question: str, ctx: Dict[str, Any], api_key: str) -> Dict[str, Any]:
     """Optional OpenAI-compatible chat completion using only read-only retrieved context."""
     model_name = os.environ.get("THREATFUSION_LLM_MODEL", "gpt-4o-mini")
@@ -151,12 +268,19 @@ def copilot_chat():
     selected_inc = payload.get("incident_id")
     ctx = retrieve_copilot_context(question, selected_incident_id=selected_inc)
 
-    api_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("THREATFUSION_LLM_API_KEY")
-    if api_key:
+    gemini_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if gemini_key:
         try:
-            return jsonify(_call_optional_openai(question, ctx, api_key)), 200
+            return jsonify(_call_gemini(question, ctx, gemini_key)), 200
         except Exception:
-            # Graceful fallback if external API fails
+            # Graceful fallback on timeout, quota/429, invalid key, or provider outage (no key logged)
+            pass
+
+    openai_key = (os.environ.get("OPENAI_API_KEY") or os.environ.get("THREATFUSION_LLM_API_KEY") or "").strip()
+    if openai_key:
+        try:
+            return jsonify(_call_optional_openai(question, ctx, openai_key)), 200
+        except Exception:
             pass
 
     return jsonify(_fallback_grounded_response(question, ctx)), 200

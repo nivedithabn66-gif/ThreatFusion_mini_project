@@ -58,9 +58,17 @@ body {
 .switch input:checked + .slider { background: var(--accent); }
 .switch input:checked + .slider::before { transform: translateX(16px); }
 
-.status-card, .alerts-card {
+.status-card, .alerts-card, .gmail-card {
   background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
 }
+.toggle-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.toggle-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--text); cursor: pointer; }
+.mini-stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mini-stat { background: var(--subtle); border-radius: 7px; padding: 6px; text-align: center; }
+.mini-lbl { display: block; font-size: 9.5px; color: var(--muted); font-weight: 600; }
+.mini-val { display: block; font-size: 13px; font-weight: 800; margin-top: 1px; }
+.mini-val.warn { color: var(--warn); }
+.mini-val.danger { color: var(--danger); }
 .status-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
 .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
