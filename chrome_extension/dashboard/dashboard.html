@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThreatFusion AI — Extension Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <div class="dash-wrap">
+    <header class="dash-header">
+      <div class="brand">
+        <img src="../assets/icon48.png" alt="ThreatFusion AI" class="logo" />
+        <div>
+          <h1>ThreatFusion AI — Browser Protection Console</h1>
+          <p>Overview, Scan History, Blocked Destinations, Email Alerts, Incidents &amp; Privacy Settings</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <span id="healthBadge" class="badge badge-muted">Checking backend...</span>
+        <button id="themeBtn" class="btn btn-ghost">Dark Mode</button>
+        <button id="refreshBtn" class="btn btn-primary">Refresh</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="card kpi"><span class="kpi-lbl">Total Browser Scans</span><span id="kpiScans" class="kpi-val">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Blocked Destinations</span><span id="kpiBlocked" class="kpi-val danger">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Email Alerts</span><span id="kpiEmail" class="kpi-val warn">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Active DNR Rules</span><span id="kpiDnr" class="kpi-val">0</span></div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <h2>Settings &amp; Privacy Controls</h2>
+        </div>
+        <div class="privacy-note">
+          <strong>Privacy Guarantee:</strong> Raw email bodies are never stored persistently. Email content scanning requires your explicit opt-in below. Browser telemetry is kept separate from CIC-IDS2017 network-flow XGBoost models.
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Backend API URL</span>
+            <input id="backendUrlInput" type="text" class="input" placeholder="http://127.0.0.1:5000" />
+          </label>
+          <label class="field">
+            <span>Optional API Key (stored locally)</span>
+            <input id="apiKeyInput" type="password" class="input" placeholder="Leave blank if backend auth is disabled" />
+          </label>
+          <label class="check"><input id="chkProtection" type="checkbox" /> <span>Enable Browser Protection</span></label>
+          <label class="check"><input id="chkUrl" type="checkbox" /> <span>Enable Automatic URL Scanning</span></label>
+          <label class="check"><input id="chkBlock" type="checkbox" /> <span>Block Confirmed Malicious Websites (DNR + Warning)</span></label>
+          <label class="check"><input id="chkEmailConsent" type="checkbox" /> <span>Email Content Scanning Consent (Gmail Opt-In)</span></label>
+          <label class="check"><input id="chkTelemetry" type="checkbox" /> <span>Send Browser Navigation Telemetry to ThreatFusion SOC</span></label>
+        </div>
+        <div class="btn-row">
+          <button id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
+          <button id="clearRulesBtn" class="btn btn-ghost">Clear DNR Block Rules</button>
+          <button id="clearDataBtn" class="btn btn-ghost">Clear Local Cache &amp; History</button>
+        </div>
+        <div id="settingsStatus" class="status-msg"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Unified SOC Incident Summaries</h2>
+          <span class="badge badge-info">GET /api/intelligence/incidents</span>
+        </div>
+        <div id="incidentsBox" class="scroll-list">Loading incidents from backend...</div>
+      </section>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head"><h2>Blocked Destinations</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>URL</th><th>Prediction</th><th>Risk</th><th>Time</th></tr></thead>
+            <tbody id="blockedTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Email Threat Alerts (Metadata Only)</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Subject Preview</th><th>Prediction</th><th>Risk</th><th>Flagged Links</th></tr></thead>
+            <tbody id="emailTable"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2>Recent Browser Scan History</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Module</th><th>Target</th><th>Prediction</th><th>Risk Score</th><th>Model</th><th>Time</th></tr></thead>
+          <tbody id="historyTable"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>

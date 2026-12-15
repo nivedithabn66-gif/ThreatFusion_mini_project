@@ -1,0 +1,85 @@
+{
+  "generated_at": "2026-12-15T13:25:47.379594+00:00",
+  "demo_notice": "All inputs in this demonstration are controlled synthetic test samples.",
+  "email_scan": {
+    "confidence": 0.9805,
+    "model_version": "email_tfidf_lr_v1",
+    "module": "email",
+    "prediction": "PHISHING",
+    "reasons": [
+      "Email contains embedded URL(s)",
+      "Contains phishing-associated terms: verify, account, login, urgent",
+      "Top weighted TF-IDF terms: account, verify, https"
+    ],
+    "risk_score": 98.05
+  },
+  "url_scan": {
+    "confidence": 0.9999,
+    "model_version": "url_v2_lr",
+    "module": "url",
+    "prediction": "PHISHING",
+    "reasons": [
+      "Contains 1 suspicious phishing keyword(s)",
+      "Uses a high-risk top-level domain"
+    ],
+    "risk_score": 99.99
+  },
+  "network_scan": {
+    "attack_probability": 0.0,
+    "attack_type": "BENIGN",
+    "confidence": 1.0,
+    "model_version": "network_xgb_v1",
+    "module": "network",
+    "prediction": "BENIGN",
+    "reasons": [
+      "Traffic classified as benign (estimated attack probability: 0.00%, risk: LOW)",
+      "Key contributing feature 'Average Packet Size' observed at 0",
+      "Key contributing feature 'Bwd Header Length' observed at 0"
+    ],
+    "risk_category": "LOW",
+    "risk_score": 0.0
+  },
+  "correlation_matches": 2,
+  "incident": {
+    "created_at": "2026-12-15T13:25:46.958620+00:00",
+    "event_ids": [
+      "EVT-483A26DCE8",
+      "EVT-F7B808BA98"
+    ],
+    "evidence": [
+      "Email scan classified as PHISHING (risk 98.0/100)",
+      "Confirmed indicator match on domain 'demo-phish-portal.tk' between email (EVT-483A26DCE8) and url (EVT-F7B808BA98)",
+      "Confirmed indicator match on url 'https://demo-phish-portal.tk/login' between email (EVT-483A26DCE8) and url (EVT-F7B808BA98)"
+    ],
+    "incident_id": "INC-8D2B96DF",
+    "indicators": [
+      {
+        "type": "url",
+        "value": "https://demo-phish-portal.tk/login"
+      },
+      {
+        "type": "domain",
+        "value": "demo-phish-portal.tk"
+      }
+    ],
+    "risk_score": 100.0,
+    "scoring_methodology": "base_max_risk(99.99) + cross_channel_bonus(10.0) + repeat_threat_bonus(2.0) = 100.00 (capped at 100.0)",
+    "severity": "CRITICAL",
+    "status": "OPEN",
+    "summary": "Correlated incident across 2 module(s) (2 event(s), 2 indicator(s)).",
+    "title": "EMAIL Threat Detection (PHISHING)",
+    "updated_at": "2026-12-15T13:25:47.049982+00:00"
+  },
+  "graph_counts": {
+    "nodes": 65,
+    "edges": 100
+  },
+  "explainability_methods": {
+    "email": "TF-IDF + LogisticRegression Local Linear Contribution",
+    "url": "Standardized Lexical Feature * LogisticRegression Coefficient",
+    "network": "SHAP TreeExplainer (XGBoost)"
+  },
+  "copilot_mode": "fallback_grounded_analyst",
+  "copilot_answer": "**Incident INC-8D2B96DF** (CRITICAL, risk score 100.0/100, status: OPEN): Correlated incident across 2 module(s) (2 event(s), 2 indicator(s)). Scoring: base_max_risk(99.99) + cross_channel_bonus(10.0) + repeat_threat_bonus(2.0) = 100.00 (capped at 100.0). Linked indicators: url:https://demo-phish-portal.tk/login, domain:demo-phish-portal.tk. Supporting evidence: Email scan classified as PHISHING (risk 98.0/100); Confirmed indicator match on domain 'demo-phish-portal.tk' between email (EVT-483A26DCE8) and url (EVT-F7B808BA98); Confirmed indicator match on url 'https://demo-phish-portal.tk/login' between email (EVT-483A26DCE8) and url (EVT-F7B808BA98).",
+  "monitoring_feed_count": 44
+}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThreatFusion AI — Website Blocked</title>
+  <link rel="stylesheet" href="warning.css" />
+</head>
+<body>
+  <main class="warn-shell">
+    <div class="warn-card">
+      <div class="warn-header">
+        <img src="../assets/icon48.png" alt="ThreatFusion AI" class="logo" />
+        <div>
+          <div class="brand">THREATFUSION AI</div>
+          <div class="subtitle">Pre-Navigation Malicious Website Protection</div>
+        </div>
+      </div>
+
+      <h1 class="headline">Dangerous Website Blocked</h1>
+      <p class="lead">
+        ThreatFusion AI intercepted navigation to this destination because the trained ML classifier flagged it as a potential phishing or malicious threat.
+      </p>
+
+      <div class="dest-box">
+        <span class="field-label">Blocked Destination</span>
+        <div id="blockedUrl" class="dest-url">Unknown URL</div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat">
+          <span class="field-label">Model Prediction</span>
+          <span id="prediction" class="stat-val danger">PHISHING</span>
+        </div>
+        <div class="stat">
+          <span class="field-label">Risk Score</span>
+          <span id="riskScore" class="stat-val">--</span>
+        </div>
+        <div class="stat">
+          <span class="field-label">Model Version</span>
+          <span id="modelVersion" class="stat-val mono">--</span>
+        </div>
+        <div class="stat">
+          <span class="field-label">Scan Timestamp</span>
+          <span id="scanTimestamp" class="stat-val">--</span>
+        </div>
+      </div>
+
+      <div id="detailsPanel" class="details-panel hidden">
+        <div class="field-label">Detection Evidence &amp; Reasons</div>
+        <ul id="reasonsList" class="reasons-list"></ul>
+      </div>
+
+      <div class="actions">
+        <button id="returnBtn" class="btn btn-primary">Return to Safety</button>
+        <button id="detailsBtn" class="btn btn-ghost">View Detection Details</button>
+        <button id="fpBtn" class="btn btn-ghost">Report False Positive</button>
+      </div>
+
+      <div id="fpStatus" class="fp-status"></div>
+    </div>
+  </main>
+  <script type="module" src="warning.js"></script>
+</body>
+</html>

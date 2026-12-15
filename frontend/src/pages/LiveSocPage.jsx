@@ -1,0 +1,226 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { io } from 'socket.io-client';
+import { AlertCircle, Radio, RefreshCw, ShieldAlert } from 'lucide-react';
+import { fetchIntelligenceOverview, fetchMonitoringFeed } from '../services/api';
+
+function deriveSeverity(evt) {
+  if (evt.severity) return evt.severity;
+  const r = Number(evt.risk_score ?? 0);
+  if (r >= 80) return 'CRITICAL';
+  if (r >= 55) return 'HIGH';
+  if (r >= 30) return 'MEDIUM';
+  return 'LOW';
+}
+
+const SEVERITY_BADGE = {
+  CRITICAL: 'badge-danger',
+  HIGH: 'badge-warn',
+  MEDIUM: 'badge-info',
+  LOW: 'badge-safe',
+};
+
+export default function LiveSocPage() {
+  const [events, setEvents] = useState([]);
+  const [overview, setOverview] = useState(null);
+  const [moduleFilter, setModuleFilter] = useState('all');
+  const [severityFilter, setSeverityFilter] = useState('all');
+  const [connected, setConnected] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const loadFeed = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [feedData, ovData] = await Promise.all([
+        fetchMonitoringFeed(moduleFilter, severityFilter),
+        fetchIntelligenceOverview().catch(() => null),
+      ]);
+      setEvents(feedData.events || []);
+      if (ovData) setOverview(ovData);
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Failed to load SOC monitoring feed.');
+    } finally {
+      setLoading(false);
+    }
+  }, [moduleFilter, severityFilter]);
+
+  useEffect(() => {
+    loadFeed();
+  }, [loadFeed]);
+
+  useEffect(() => {
+    const socket = io('/', {
+      path: '/socket.io',
+      transports: ['websocket', 'polling'],
+    });
+
+    socket.on('connect', () => setConnected(true));
+    socket.on('disconnect', () => setConnected(false));
+
+    socket.on('soc:new_scan', (payload) => {
+      if (!payload) return;
+      if (moduleFilter !== 'all' && payload.module !== moduleFilter) return;
+      const sev = deriveSeverity(payload);
+      if (severityFilter !== 'all' && sev !== severityFilter) return;
+      setEvents((prev) => [payload, ...prev].slice(0, 100));
+    });
+
+    socket.on('soc:incident_update', () => {
+      loadFeed();
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [moduleFilter, severityFilter, loadFeed]);
+
+  const threatCount = useMemo(
+    () =>
+      overview?.total_threats ??
+      events.filter((e) => ['PHISHING', 'ATTACK', 'MALICIOUS'].includes(String(e.prediction).toUpperCase())).length,
+    [overview, events]
+  );
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h2 style={{ fontSize: 20, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Radio size={20} color="var(--accent-primary)" />
+            Real-Time SOC Monitoring
+          </h2>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
+            Live WebSocket telemetry stream for incoming URL, Email, and Network scans.
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className={`badge ${connected ? 'badge-safe' : 'badge-warn'}`}>
+            <span className="status-dot" style={{ background: connected ? 'var(--status-safe)' : 'var(--status-warn)' }} />
+            {connected ? 'Socket Connected' : 'Polling / Reconnecting'}
+          </span>
+
+          <select
+            className="select"
+            style={{ width: 'auto', padding: '7px 12px' }}
+            value={moduleFilter}
+            onChange={(e) => setModuleFilter(e.target.value)}
+          >
+            <option value="all">All Modules</option>
+            <option value="email">Email</option>
+            <option value="url">URL</option>
+            <option value="network">Network</option>
+          </select>
+
+          <select
+            className="select"
+            style={{ width: 'auto', padding: '7px 12px' }}
+            value={severityFilter}
+            onChange={(e) => setSeverityFilter(e.target.value)}
+          >
+            <option value="all">All Severities</option>
+            <option value="CRITICAL">Critical</option>
+            <option value="HIGH">High</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="LOW">Low</option>
+          </select>
+
+          <button type="button" className="btn btn-ghost btn-sm" onClick={loadFeed} disabled={loading}>
+            <RefreshCw size={14} className={loading ? 'spin' : ''} />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="alert-error">
+          <AlertCircle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* KPIs */}
+      <div className="grid-3">
+        <div className="card">
+          <div className="kpi-label">Total Logged Events</div>
+          <div className="kpi-value">{overview?.total_events ?? events.length}</div>
+        </div>
+        <div className="card">
+          <div className="kpi-label">Active Incidents</div>
+          <div className="kpi-value">{overview?.active_incidents ?? overview?.total_incidents ?? 0}</div>
+        </div>
+        <div className="card">
+          <div className="kpi-label">Threat Events</div>
+          <div className="kpi-value" style={{ color: 'var(--status-danger)' }}>{threatCount}</div>
+        </div>
+      </div>
+
+      {/* Live Detection Stream */}
+      <div className="card">
+        <div className="card-title">
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldAlert size={16} color="var(--accent-primary)" />
+            Live Detection Stream ({events.length})
+          </span>
+          <span className="badge badge-info">WebSocket /socket.io</span>
+        </div>
+
+        {events.length === 0 ? (
+          <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13.5 }}>
+            Waiting for detection events. Run any URL, Email, or Network scan to see live telemetry appear here.
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Module</th>
+                  <th>Prediction</th>
+                  <th>Severity</th>
+                  <th>Risk Score</th>
+                  <th>Event / Incident</th>
+                  <th>Model</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((evt, idx) => {
+                  const sev = deriveSeverity(evt);
+                  const isThreat = ['PHISHING', 'ATTACK', 'MALICIOUS'].includes(
+                    String(evt.prediction).toUpperCase()
+                  );
+                  return (
+                    <tr key={evt.event_id || idx}>
+                      <td>
+                        <span className="badge badge-info" style={{ textTransform: 'uppercase' }}>
+                          {evt.module}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`badge ${isThreat ? 'badge-danger' : 'badge-safe'}`}>
+                          {evt.prediction}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`badge ${SEVERITY_BADGE[sev] || 'badge-safe'}`}>{sev}</span>
+                      </td>
+                      <td style={{ fontWeight: 700 }}>{Number(evt.risk_score ?? 0).toFixed(2)}/100</td>
+                      <td className="mono-text">
+                        {evt.event_id} · {evt.incident_id || 'N/A'}
+                      </td>
+                      <td className="mono-text">{evt.model_version}</td>
+                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {evt.created_at || evt.timestamp}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

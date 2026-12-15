@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThreatFusion AI Protection</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="popup-header">
+      <div class="brand">
+        <img src="../assets/icon48.png" alt="ThreatFusion AI" class="brand-logo" />
+        <div>
+          <div class="brand-name">ThreatFusion AI</div>
+          <div class="brand-sub">Browser Protection</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="themeToggle" class="icon-btn" title="Toggle Light/Dark theme">Theme</button>
+        <label class="switch" title="Enable/Disable Protection">
+          <input type="checkbox" id="protectionToggle" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </header>
+
+    <section class="status-card" id="statusCard">
+      <div class="status-row">
+        <span class="label">Current Site</span>
+        <span id="backendPill" class="pill pill-muted">Checking backend...</span>
+      </div>
+      <div id="currentUrl" class="url-text">Loading active tab...</div>
+
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <span class="metric-label">Prediction</span>
+          <span id="predictionValue" class="metric-val">NOT SCANNED</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Risk Score</span>
+          <span id="riskValue" class="metric-val">--</span>
+        </div>
+      </div>
+
+      <div id="reasonsBox" class="reasons-box"></div>
+
+      <div class="btn-row">
+        <button id="rescanBtn" class="btn btn-primary">Rescan Current Site</button>
+        <button id="openDashboardBtn" class="btn btn-ghost">Open Dashboard</button>
+      </div>
+    </section>
+
+    <section class="alerts-card">
+      <div class="section-title">Recent Browser Alerts</div>
+      <ul id="recentAlertsList" class="alerts-list">
+        <li class="muted-item">No recent threat alerts.</li>
+      </ul>
+    </section>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -2,17 +2,34 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import sys
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from flask import Blueprint, Flask, Response, jsonify, request
 
+from integration.copilot.copilot_service import copilot_bp
+from integration.explainability.email_explainer import explain_email_prediction
+from integration.explainability.explain_api import explain_bp, register_artifact_getters
+from integration.explainability.network_explainer import explain_network_prediction
+from integration.explainability.url_explainer import explain_url_prediction
+from integration.extension_api import extension_bp
+from integration.monitoring.event_manager import emit_scan_and_incident_updates, monitoring_bp
+from integration.monitoring.websocket_manager import init_socketio
 from integration.response_formatter import adapt_scan_response
+from integration.security import register_security_controls
+from integration.storage.db import init_db, save_tested_sample
+from integration.threat_intelligence.auto_scanner import auto_bp, register_predictors
+from integration.threat_intelligence.incident_manager import intel_bp, process_scan_for_intelligence
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_MODULE_ARTIFACTS: Dict[str, Dict[str, Any]] = {}
+_MODULE_PREDICTORS: Dict[str, Any] = {}
 
 MODULE_SPECS = {
     "email": {
@@ -58,6 +75,13 @@ def _load_module_isolated(module_key: str) -> Tuple[Optional[Blueprint], Dict[st
 
         # Warm artifact cache inside this module's isolated import context
         artifacts = predict_mod.load_artifacts()
+        _MODULE_ARTIFACTS[module_key] = artifacts
+        if module_key == "email":
+            _MODULE_PREDICTORS["email"] = predict_mod.predict_email
+        elif module_key == "url":
+            _MODULE_PREDICTORS["url"] = predict_mod.predict_url
+        elif module_key == "network":
+            _MODULE_PREDICTORS["network"] = predict_mod.predict
         cfg = artifacts.get("model_config", {})
         bp = getattr(api_mod, bp_attr)
 
@@ -92,6 +116,8 @@ def create_unified_app() -> Flask:
     """Create and configure the unified ThreatFusion AI Flask application."""
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50 MB request cap
+    init_db()
+    register_security_controls(app)
 
     module_status: Dict[str, Dict[str, Any]] = {}
     for mod_key in ("email", "url", "network"):
@@ -99,6 +125,16 @@ def create_unified_app() -> Flask:
         module_status[mod_key] = info
         if bp is not None:
             app.register_blueprint(bp)
+
+    register_artifact_getters({k: (lambda key=k: _MODULE_ARTIFACTS[key]) for k in _MODULE_ARTIFACTS})
+    register_predictors(_MODULE_PREDICTORS)
+    app.register_blueprint(intel_bp)
+    app.register_blueprint(auto_bp)
+    app.register_blueprint(explain_bp)
+    app.register_blueprint(copilot_bp)
+    app.register_blueprint(monitoring_bp)
+    app.register_blueprint(extension_bp)
+    init_socketio(app)
 
     app.config["THREATFUSION_MODULE_STATUS"] = module_status
 
@@ -155,6 +191,76 @@ def create_unified_app() -> Flask:
                 adapted = adapt_scan_response(payload, mod_name)
                 response.set_data(json.dumps(adapted))
                 response.mimetype = "application/json"
+
+                # Ingest into Threat Intelligence, Explainability, SQLite, and Live SOC Feed
+                try:
+                    raw_input: Any = None
+                    target_summary = ""
+                    explainability = None
+                    arts = _MODULE_ARTIFACTS.get(mod_name)
+
+                    if mod_name == "url" and request.is_json:
+                        req_json = request.get_json(silent=True) or {}
+                        raw_input = req_json.get("url", "")
+                        target_summary = str(raw_input)[:120]
+                        if arts and isinstance(raw_input, str) and raw_input.strip():
+                            explainability = explain_url_prediction(raw_input, arts)
+                    elif mod_name == "email" and request.is_json:
+                        req_json = request.get_json(silent=True) or {}
+                        raw_input = (
+                            req_json.get("email_text")
+                            or req_json.get("text")
+                            or req_json.get("email")
+                            or f"{req_json.get('subject', '')} {req_json.get('body', '')}".strip()
+                        )
+                        if arts and isinstance(raw_input, str) and raw_input.strip():
+                            explainability = explain_email_prediction(raw_input, arts)
+                    elif mod_name == "network" and request.is_json:
+                        req_json = request.get_json(silent=True)
+                        if isinstance(req_json, dict) and "flows" not in req_json:
+                            raw_input = req_json
+                            target_summary = f"Port {req_json.get('Destination Port', '?')}"
+                            if arts:
+                                explainability = explain_network_prediction(req_json, arts)
+
+                    intel_res = process_scan_for_intelligence(
+                        module=mod_name,
+                        raw_input=raw_input,
+                        response_payload=adapted,
+                        explainability=explainability,
+                        target_summary=target_summary,
+                    )
+                    emit_scan_and_incident_updates(intel_res)
+
+                    if raw_input is not None:
+                        if mod_name == "email":
+                            digest = hashlib.sha256(str(raw_input).encode("utf-8", errors="ignore")).hexdigest()
+                            preview = f"email_sha256:{digest[:12]} ({len(str(raw_input))} chars)"
+                            stored = {
+                                "sha256": digest,
+                                "top_tokens": [f.get("feature") for f in (explainability or {}).get("top_features", [])[:10]],
+                            }
+                        elif mod_name == "url":
+                            preview = str(raw_input)[:140]
+                            stored = {"url": str(raw_input)}
+                        else:
+                            preview = target_summary or "Network flow"
+                            stored = raw_input if isinstance(raw_input, dict) else {"flow": raw_input}
+                        save_tested_sample(
+                            {
+                                "sample_id": f"SMP-{uuid.uuid4().hex[:10].upper()}",
+                                "module": mod_name,
+                                "input_preview": preview,
+                                "payload": stored,
+                                "prediction": adapted["prediction"],
+                                "risk_score": adapted["risk_score"],
+                                "analyst_label": None,
+                                "model_version": adapted["model_version"],
+                                "created_at": datetime.now(timezone.utc).isoformat(),
+                            }
+                        )
+                except Exception:
+                    pass
         return response
 
     @app.errorhandler(413)

@@ -1,0 +1,90 @@
+:root,
+[data-theme='light'] {
+  --bg: #f4f7fb;
+  --card: #ffffff;
+  --subtle: #f1f5f9;
+  --text: #0f172a;
+  --muted: #64748b;
+  --border: rgba(15, 23, 42, 0.12);
+  --accent: #2563eb;
+  --accent-2: #7c3aed;
+  --safe: #059669;
+  --warn: #d97706;
+  --danger: #dc2626;
+}
+
+[data-theme='dark'] {
+  --bg: #070b14;
+  --card: #0f172a;
+  --subtle: #1e293b;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --border: rgba(148, 163, 184, 0.2);
+  --accent: #3b82f6;
+  --accent-2: #8b5cf6;
+  --safe: #10b981;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 360px;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+.popup-shell { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.popup-header { display: flex; justify-content: space-between; align-items: center; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-logo { width: 32px; height: 32px; border-radius: 8px; }
+.brand-name { font-size: 14px; font-weight: 800; }
+.brand-sub { font-size: 11px; color: var(--muted); }
+.header-actions { display: flex; align-items: center; gap: 8px; }
+.icon-btn {
+  padding: 5px 9px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text); font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.switch { position: relative; display: inline-block; width: 38px; height: 22px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider {
+  position: absolute; cursor: pointer; inset: 0; background: #94a3b8;
+  border-radius: 999px; transition: 0.2s;
+}
+.slider::before {
+  position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px;
+  background: #fff; border-radius: 50%; transition: 0.2s;
+}
+.switch input:checked + .slider { background: var(--accent); }
+.switch input:checked + .slider::before { transform: translateX(16px); }
+
+.status-card, .alerts-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+}
+.status-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.pill-safe { background: rgba(16,185,129,0.15); color: var(--safe); }
+.pill-danger { background: rgba(239,68,68,0.15); color: var(--danger); }
+.pill-warn { background: rgba(245,158,11,0.15); color: var(--warn); }
+.pill-muted { background: var(--subtle); color: var(--muted); }
+
+.url-text {
+  font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--text);
+  word-break: break-all; background: var(--subtle); padding: 7px 9px; border-radius: 8px; margin-bottom: 10px;
+}
+.metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.metric-box { background: var(--subtle); border-radius: 8px; padding: 8px 10px; }
+.metric-label { display: block; font-size: 10.5px; color: var(--muted); font-weight: 600; }
+.metric-val { font-size: 15px; font-weight: 800; margin-top: 2px; display: block; }
+.reasons-box { font-size: 11.5px; color: var(--muted); margin-bottom: 10px; line-height: 1.4; }
+.btn-row { display: flex; gap: 8px; }
+.btn {
+  flex: 1; padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid transparent;
+}
+.btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+.btn-ghost { background: var(--subtle); border-color: var(--border); color: var(--text); }
+.section-title { font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+.alerts-list { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 140px; overflow-y: auto; }
+.alerts-list li { font-size: 11.5px; padding: 6px 8px; border-radius: 7px; background: var(--subtle); }
+.muted-item { color: var(--muted); text-align: center; }

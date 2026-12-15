@@ -1,0 +1,83 @@
+"""Pytest suite for ThreatFusion Chrome Extension backend integration."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from integration.unified_api import create_unified_app
+
+
+@pytest.fixture()
+def ext_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("THREATFUSION_DB_PATH", str(tmp_path / "ext_test.db"))
+    app = create_unified_app()
+    app.config["TESTING"] = True
+    return app.test_client()
+
+
+def test_manifest_v3_and_extension_files_exist():
+    ext_dir = PROJECT_ROOT / "chrome_extension"
+    manifest = json.loads((ext_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["manifest_version"] == 3
+    assert "declarativeNetRequest" in manifest["permissions"]
+    assert "webNavigation" in manifest["permissions"]
+    for rel in (
+        "background/service_worker.js",
+        "background/navigation_monitor.js",
+        "background/protection_manager.js",
+        "background/rule_manager.js",
+        "content/link_scanner.js",
+        "content/page_scanner.js",
+        "content/gmail_adapter.js",
+        "content/email_scanner.js",
+        "popup/popup.html",
+        "warning/warning.html",
+        "dashboard/dashboard.html",
+        "services/api_client.js",
+        "services/storage_service.js",
+        "services/url_analyzer.js",
+        "services/email_analyzer.js",
+        "README.md",
+    ):
+        assert (ext_dir / rel).exists(), f"Missing {rel}"
+
+
+def test_extension_telemetry_and_cors(ext_client):
+    r_tel = ext_client.post(
+        "/api/extension/telemetry",
+        json={
+            "url": "http://192.168.1.20/paypal-login/verify",
+            "category": "link_click",
+            "action": "detected_threat",
+            "prediction": "PHISHING",
+            "risk_score": 96.5,
+            "model_version": "url_v2_lr",
+        },
+        headers={"Origin": "chrome-extension://abcdefghijklmnop"},
+    )
+    assert r_tel.status_code == 201
+    assert r_tel.headers.get("Access-Control-Allow-Origin") == "chrome-extension://abcdefghijklmnop"
+    d = r_tel.get_json()
+    assert d["status"] == "recorded"
+    assert d["source"] == "chrome_extension"
+    assert d["incident_id"] is not None
+
+    # Invalid telemetry payload
+    assert ext_client.post("/api/extension/telemetry", json={}).status_code == 400
+
+
+def test_extension_false_positive_reporting(ext_client):
+    r_fp = ext_client.post(
+        "/api/extension/false-positive",
+        json={"url": "https://example.org/login", "notes": "Verified internal test portal"},
+    )
+    assert r_fp.status_code == 201
+    assert r_fp.get_json()["feedback"]["verdict"] == "FALSE_POSITIVE"
