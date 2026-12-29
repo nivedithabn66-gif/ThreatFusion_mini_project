@@ -244,6 +244,9 @@
     if (classification === 'SAFE') {
       badge.style.background = '#dcfce7';
       badge.style.color = '#166534';
+    } else if (classification === 'SCANNING' || classification === 'QUEUED') {
+      badge.style.background = '#dbeafe';
+      badge.style.color = '#1d4ed8';
     } else if (classification === 'MALICIOUS') {
       badge.style.background = '#fee2e2';
       badge.style.color = '#991b1b';
@@ -620,6 +623,7 @@
     }
 
     const scanPromise = (async () => {
+      setRowBadge(row, 'SCANNING');
       let result;
       try {
         const resp = await sendRuntimeMessage({
