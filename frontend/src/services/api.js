@@ -340,6 +340,15 @@ export async function fetchMonitoringFeed(module = 'all', severity = 'all') {
   }
 }
 
+export async function fetchEmailSecuritySummary() {
+  try {
+    const { data } = await apiClient.get('/api/monitoring/email-summary');
+    return data;
+  } catch (err) {
+    throw new Error(extractErrorMessage(err));
+  }
+}
+
 // Universal Auto-Detect Scanner & Tested Data Store
 export async function scanAuto(input) {
   try {
