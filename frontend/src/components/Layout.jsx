@@ -157,11 +157,23 @@ export default function Layout({ activePage, onNavigate, children }) {
             </button>
             {openPopover === 'chrome-ext' && (
               <div className="tf-reference-dropdown">
-                <button type="button" onClick={() => handleSelectPage('url')}>
-                  <Globe size={14} /> URL Protection Dashboard
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenPopover(null);
+                    window.open('http://127.0.0.1:5000/extension-dashboard/dashboard.html', '_blank', 'noopener,noreferrer');
+                  }}
+                >
+                  <Globe size={14} /> Browser Protection Console (URL)
                 </button>
-                <button type="button" onClick={() => handleSelectPage('email')}>
-                  <Mail size={14} /> Email Scanning Dashboard
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenPopover(null);
+                    window.open('http://127.0.0.1:5000/email-dashboard/dashboard.html', '_blank', 'noopener,noreferrer');
+                  }}
+                >
+                  <Mail size={14} /> Email Scanning Console
                 </button>
               </div>
             )}
