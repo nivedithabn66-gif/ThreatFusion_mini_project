@@ -1,4 +1,4 @@
-﻿import {
+import {
   clearAllExtensionData,
   getBlockedEvents,
   getEmailAlerts,

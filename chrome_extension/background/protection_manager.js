@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Central protection coordinator: scans URLs/emails, updates tab badges,
  * installs DNR block rules for confirmed threats, and sends browser telemetry.
  */

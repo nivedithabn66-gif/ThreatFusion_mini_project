@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ThreatFusion AI MV3 Background Service Worker.
  */
 
