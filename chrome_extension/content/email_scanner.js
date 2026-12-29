@@ -607,7 +607,7 @@
     inboxQueueRunning = true;
     inboxRescanPending = false;
     let idx = 0;
-    const workerCount = Math.min(3, rows.length);
+    const workerCount = Math.min(2, rows.length);
     async function worker() {
       while (idx < rows.length) {
         const row = rows[idx++];

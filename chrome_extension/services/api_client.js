@@ -33,7 +33,8 @@ async function requestJson(path, options = {}) {
         err.status = resp.status;
         if ((resp.status >= 500 || resp.status === 429) && attempt < maxRetries) {
           lastError = err;
-          await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+          const waitMs = resp.status === 429 ? 500 * (attempt + 1) : 300 * (attempt + 1);
+          await new Promise((r) => setTimeout(r, waitMs));
           continue;
         }
         throw err;
