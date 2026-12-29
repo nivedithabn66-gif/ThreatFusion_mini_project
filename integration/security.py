@@ -78,7 +78,7 @@ def register_security_controls(app: Flask) -> None:
 
         # Sliding-window rate limiting (disabled during pytest TESTING mode)
         if not app.config.get("TESTING", False):
-            limit = int(os.environ.get("THREATFUSION_RATE_LIMIT_PER_MIN", "180"))
+            limit = int(os.environ.get("THREATFUSION_RATE_LIMIT_PER_MIN", "1200"))
             if limit > 0:
                 client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
                 now = time.monotonic()

@@ -390,7 +390,7 @@ export async function evaluateEmailPayload({
         timestamp: nowIso,
       });
 
-      if (settings.telemetryEnabled && didScan) {
+      if (settings.telemetryEnabled && didScan && (scanScope !== 'inbox_preview' || isSuspicious)) {
         sendEmailTelemetryBackend({
           messageKey,
           sender: res.senderEmail || res.senderDisplay || 'unknown',
