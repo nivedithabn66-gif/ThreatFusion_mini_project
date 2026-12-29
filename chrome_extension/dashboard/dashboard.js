@@ -1,5 +1,4 @@
-﻿```javascript
-import {
+﻿import {
   clearAllExtensionData,
   getBlockedEvents,
   getEmailAlerts,
@@ -1129,4 +1128,3 @@ document.addEventListener('DOMContentLoaded', () => {
 if (document.readyState !== 'loading') {
   loadAll();
 }
-```
