@@ -499,6 +499,29 @@ assert.equal((await getDynamicBlockRules()).filter((r) => r.id >= 2000 && r.id <
 const { runGmailPreOpenSuite } = await import('./gmail_dom_fixture.mjs');
 await runGmailPreOpenSuite();
 
+// 17. Email 7-category explainable verdict, actual checksCompleted, and Move-to-Trash stats
+const { recordEmailMovedToTrash } = await import('../background/protection_manager.js');
+await saveSettings({ protectionEnabled: true, emailScanningConsent: true, urlScanningEnabled: true, telemetryEnabled: false });
+const genuineRes = await analyzeEmailContent({
+  sender: { name: 'Team Sync', email: 'team@company.example' },
+  subject: 'Weekly Sprint Notes',
+  body: 'Meeting agenda for Thursday.',
+});
+assert.equal(genuineRes.emailCategory, 'GENUINE');
+assert.equal(genuineRes.checksCompleted.find((c) => c.id === 'content').completed, true);
+
+await saveSettings({ emailScanningConsent: false });
+const noConChecks = await analyzeEmailContent({
+  sender: { name: 'Alert', email: 'alert@company.example' },
+  subject: 'Notice',
+  body: 'Private body',
+});
+assert.equal(noConChecks.checksCompleted.find((c) => c.id === 'content').completed, false);
+
+await recordEmailMovedToTrash();
+const statsWithTrash = await getEmailStats();
+assert.ok(statsWithTrash.emailsMovedToTrash >= 1);
+
 console.log('ALL_EXTENSION_UNIT_TESTS_PASSED');
 
 

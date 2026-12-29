@@ -92,3 +92,46 @@ def test_extension_false_positive_reporting(ext_client):
     )
     assert r_fp.status_code == 201
     assert r_fp.get_json()["feedback"]["verdict"] == "FALSE_POSITIVE"
+
+
+def test_email_extension_telemetry_and_monitoring_summary(ext_client):
+    # Raw email body must never be persisted even if accidentally supplied
+    r1 = ext_client.post(
+        "/api/extension/email-telemetry",
+        json={
+            "message_key": "gmail_msg_1",
+            "sender": "security@phishing-fixture.example",
+            "subject": "Urgent Verification",
+            "body": "SECRET_RAW_BODY_DO_NOT_STORE",
+            "classification": "PHISHING",
+            "risk_score": 93.5,
+            "confidence": 0.94,
+            "indicators": ["Urgent credential prompt"],
+            "action": "scanned",
+            "action_status": "inbox_preview",
+        },
+    )
+    assert r1.status_code == 201
+    assert r1.get_json()["classification"] == "PHISHING"
+
+    r2 = ext_client.post(
+        "/api/extension/email-telemetry",
+        json={
+            "message_key": "gmail_msg_1",
+            "sender": "security@phishing-fixture.example",
+            "subject": "Urgent Verification",
+            "classification": "PHISHING",
+            "action": "moved_to_trash",
+            "action_status": "confirmed",
+        },
+    )
+    assert r2.status_code == 201
+    assert r2.get_json()["action"] == "moved_to_trash"
+
+    r_sum = ext_client.get("/api/monitoring/email-summary")
+    assert r_sum.status_code == 200
+    summary = r_sum.get_json()["summary"]
+    assert summary["total_emails_scanned"] >= 1
+    assert summary["phishing_emails"] >= 1
+    assert summary["moved_to_trash"] >= 1
+    assert "SECRET_RAW_BODY_DO_NOT_STORE" not in str(r_sum.get_json())
