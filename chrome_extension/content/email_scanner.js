@@ -1078,9 +1078,11 @@
     document.body.appendChild(overlay);
   }
 
+  let stage2InFlight = false;
   async function scanVisibleEmail() {
     const adapter = window.ThreatFusionEmailAdapter;
     if (!adapter || !adapter.isSupportedPage()) return;
+    if (stage2InFlight) return;
 
     const extracted = adapter.extractOpenEmail();
     if (!extracted) {
@@ -1097,25 +1099,32 @@
       showStage2ScanningOverlay(extracted);
     }
 
-    const resp = await sendRuntimeMessage({
-      type: 'TF_SCAN_EMAIL',
-      messageKey: extracted.messageKey,
-      sender: extracted.sender,
-      subject: extracted.subject,
-      body: extracted.body,
-      links: extracted.links,
-      scanScope: 'deep_body',
-      forceRescan: true,
-    });
+    stage2InFlight = true;
+    let resp;
+    try {
+      resp = await sendRuntimeMessage({
+        type: 'TF_SCAN_EMAIL',
+        messageKey: extracted.messageKey,
+        sender: extracted.sender,
+        subject: extracted.subject,
+        body: extracted.body,
+        links: extracted.links,
+        scanScope: 'deep_body',
+        forceRescan: true,
+      });
+    } finally {
+      stage2InFlight = false;
+    }
 
     if (!resp?.ok) {
-      lastOpenSignature = '';
       if (!alreadyApproved) {
         showStage2DecisionModal(extracted, {
           classification: 'SCAN_UNAVAILABLE',
           emailCategory: 'SCAN_UNAVAILABLE',
           reasons: [resp?.error || 'Backend unreachable or timed out.'],
         });
+      } else {
+        lastOpenSignature = '';
       }
       return;
     }

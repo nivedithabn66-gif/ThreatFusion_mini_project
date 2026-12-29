@@ -282,7 +282,7 @@ export async function analyzeEmailContent({
       !hasFraudRule
   );
 
-  if (isAdvertisement && classification === 'UNVERIFIED' && emailScanningConsent) {
+  if (isAdvertisement && classification === 'UNVERIFIED' && settings.emailScanningConsent) {
     classification = 'SAFE';
   }
 
