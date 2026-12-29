@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThreatFusion AI — Email Scanning Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">TF</div>
+        <div>
+          <h1>ThreatFusion AI — Email Security Dashboard</h1>
+          <p>Real-Time Phishing, Fraud &amp; Pre-Open Email Inspection Console</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="healthBadge" class="pill pill-muted">Checking backend...</span>
+        <button id="themeBtn" class="btn btn-ghost" type="button">Dark Mode</button>
+        <button id="refreshBtn" class="btn btn-primary" type="button">Refresh Telemetry</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="card kpi"><span class="kpi-lbl">Emails Scanned</span><span id="kpiTotal" class="kpi-val">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Genuine</span><span id="kpiGenuine" class="kpi-val safe">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Phishing / Fraud</span><span id="kpiPhishing" class="kpi-val danger">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Suspicious / Spam</span><span id="kpiSuspicious" class="kpi-val warn">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Moved to Spam</span><span id="kpiSpam" class="kpi-val">0</span></div>
+      <div class="card kpi"><span class="kpi-lbl">Moved to Trash</span><span id="kpiTrash" class="kpi-val">0</span></div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <h2>Pre-Open &amp; Deep Email Scanner</h2>
+          <span class="pill pill-info">POST /api/email/scan</span>
+        </div>
+
+        <div class="privacy-box">
+          <label class="check">
+            <input id="consentToggle" type="checkbox" checked />
+            <span><strong>Email Scanning Consent</strong> — Required before transmitting email text. Raw email bodies are never stored.</span>
+          </label>
+        </div>
+
+        <div class="form-stack">
+          <label class="field">
+            <span>Backend URL</span>
+            <input id="backendUrl" class="input" type="text" value="http://127.0.0.1:5000" />
+          </label>
+          <label class="field">
+            <span>Sender (Name &amp; Address)</span>
+            <input id="senderInput" class="input" type="text" placeholder="e.g. Security Alert &lt;alert@example.com&gt;" />
+          </label>
+          <label class="field">
+            <span>Subject</span>
+            <input id="subjectInput" class="input" type="text" placeholder="Enter email subject..." />
+          </label>
+          <label class="field">
+            <span>Email Body / Preview</span>
+            <textarea id="bodyInput" class="input textarea" rows="6" placeholder="Paste email content to inspect..."></textarea>
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button id="scanBtn" class="btn btn-primary" type="button">Scan Email</button>
+          <button id="sampleLegitBtn" class="btn btn-ghost" type="button">Load Genuine Sample</button>
+          <button id="samplePhishBtn" class="btn btn-ghost" type="button">Load Phishing Sample</button>
+          <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Verdict &amp; Explainable AI</h2>
+          <span id="verdictPill" class="pill pill-muted">READY</span>
+        </div>
+
+        <div id="verdictHeadline" class="verdict-banner">Submit an email on the left to run ML + indicator verification.</div>
+
+        <div class="meta-grid">
+          <div class="meta-item"><span class="meta-lbl">Classification</span><span id="verdictCategory" class="meta-val">--</span></div>
+          <div class="meta-item"><span class="meta-lbl">Risk Score</span><span id="verdictRisk" class="meta-val">--</span></div>
+          <div class="meta-item"><span class="meta-lbl">Confidence</span><span id="verdictConf" class="meta-val">--</span></div>
+          <div class="meta-item"><span class="meta-lbl">Model</span><span id="verdictModel" class="meta-val mono">--</span></div>
+        </div>
+
+        <div class="sub-head">Detection Reasons &amp; Indicators</div>
+        <ul id="reasonsList" class="list">
+          <li class="muted">No scan run yet.</li>
+        </ul>
+
+        <div class="sub-head">Top Model Feature Contributions (XAI)</div>
+        <ul id="xaiList" class="list">
+          <li class="muted">Run a scan to inspect TF-IDF token weights.</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Recent Email Security Activity (Metadata Only)</h2>
+        <button id="clearHistoryBtn" class="btn btn-ghost" type="button">Clear Local History</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Sender</th><th>Subject</th><th>Category</th><th>Risk</th><th>Time</th></tr>
+          </thead>
+          <tbody id="historyTable"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
