@@ -19,6 +19,7 @@ const riskEl = document.getElementById('riskValue');
 const reasonsBox = document.getElementById('reasonsBox');
 const rescanBtn = document.getElementById('rescanBtn');
 const openDashboardBtn = document.getElementById('openDashboardBtn');
+const markNotLegitBtn = document.getElementById('markNotLegitBtn');
 const recentAlertsList = document.getElementById('recentAlertsList');
 
 let activeTab = null;
@@ -232,6 +233,24 @@ chrome.storage?.onChanged?.addListener?.((changes, areaName) => {
 
 openDashboardBtn.addEventListener('click', () => {
   chrome.tabs.create({ url: chrome.runtime.getURL('dashboard/dashboard.html') });
+});
+
+markNotLegitBtn?.addEventListener('click', () => {
+  if (!activeTab?.url) return;
+  markNotLegitBtn.disabled = true;
+  markNotLegitBtn.textContent = 'Training & Blocking...';
+  chrome.runtime.sendMessage(
+    { type: 'TF_MARK_NOT_LEGIT', url: activeTab.url, tabId: activeTab.id },
+    (resp) => {
+      markNotLegitBtn.disabled = false;
+      if (!chrome.runtime.lastError && resp?.ok) {
+        markNotLegitBtn.textContent = 'Marked Not Legitimate & Blocked';
+        if (resp.data) renderTabPrediction(resp.data);
+      } else {
+        markNotLegitBtn.textContent = 'Mark as Not Legitimate';
+      }
+    }
+  );
 });
 
 init();

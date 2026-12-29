@@ -102,6 +102,22 @@ def test_extension_false_positive_reporting(ext_client):
     assert v_data["classification"] == "SAFE"
     assert v_data["ml_risk"]["risk_score"] == 0.0
 
+    # Marking it Not Legitimate overrides and trains it as MALICIOUS (100 risk)
+    r_bn = ext_client.post(
+        "/api/extension/mark-not-legitimate",
+        json={"url": "https://example.org/login", "notes": "User marked Not Legitimate"},
+    )
+    assert r_bn.status_code == 201
+    bn_data = r_bn.get_json()
+    assert bn_data["trained"] is True
+    assert bn_data["classification"] == "MALICIOUS"
+
+    r_ver2 = ext_client.post("/api/url/verify", json={"url": "https://example.org/login", "country_code": "IN"})
+    assert r_ver2.status_code == 200
+    v2_data = r_ver2.get_json()
+    assert v2_data["classification"] == "MALICIOUS"
+    assert v2_data["ml_risk"]["risk_score"] == 100.0
+
 
 def test_email_extension_telemetry_and_monitoring_summary(ext_client):
     # Raw email body must never be persisted even if accidentally supplied

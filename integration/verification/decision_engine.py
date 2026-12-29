@@ -296,6 +296,34 @@ def _verify_website_impl(
             },
         }
 
+    # 4a. User-reported Not Legitimate training record -> MALICIOUS (block before preview)
+    user_blocked = db.is_user_blocked_url(url, structure.get("hostname", ""))
+    if user_blocked is not None:
+        return {
+            "url": url,
+            "classification": "MALICIOUS",
+            "reason": "Marked as Not Legitimate and trained by user feedback.",
+            "evidence_sources": ["ThreatFusion User Block Training"],
+            "source_timestamps": {"ThreatFusion User Block Training": user_blocked.get("created_at") or now_iso},
+            "applicable_jurisdiction": loc,
+            "model_version": model_version,
+            "threat_intel_status": ti_status,
+            "restriction_details": None,
+            "expires_at": None,
+            "trust_assessment": {
+                "level": "MALICIOUS",
+                "verified_trust": False,
+                "https": structure["https"],
+                "note": "Learned from user Not Legitimate report in SQLite.",
+            },
+            "ml_risk": {
+                "prediction": "PHISHING",
+                "risk_score": 100.0,
+                "confidence": 1.0,
+                "reasons": ["Marked as Not Legitimate by user and trained as PHISHING/MALICIOUS."],
+            },
+        }
+
     # 4b. User-reported & trained false-positive allowlist -> SAFE (only when no gov restriction or malicious TI hit)
     fp_record = db.is_false_positive_allowlisted(url, structure.get("hostname", ""))
     if fp_record is not None:

@@ -121,6 +121,67 @@ def report_extension_false_positive():
     return jsonify({"status": "saved", "trained": True, "domain": domain, "feedback": fb}), 201
 
 
+@extension_bp.route("/api/extension/mark-not-legitimate", methods=["POST"])
+def mark_extension_not_legitimate():
+    """Store and train a user-reported Not Legitimate (malicious) website so future visits block before preview."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "error": "JSON payload required."}), 400
+
+    dest_url = str(data.get("url", "")).strip()
+    if not dest_url:
+        return jsonify({"status": "error", "error": "Field 'url' is required."}), 400
+
+    notes = str(data.get("notes", ""))[:500]
+    incident_id = str(data.get("incident_id") or "EXTENSION-NOT-LEGIT")
+    parsed = urlparse(dest_url)
+    domain = (parsed.hostname or "").lower().rstrip(".")
+    norm_url = dest_url.split("#")[0]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    bn_id = f"EXTBN-{uuid.uuid4().hex[:8].upper()}"
+
+    fb = {
+        "feedback_id": bn_id,
+        "incident_id": incident_id,
+        "verdict": "NOT_LEGITIMATE",
+        "notes": f"[Extension Mark Not Legit] url={norm_url[:200]} {notes}".strip(),
+        "created_at": now_iso,
+    }
+    db.save_feedback(fb)
+    db.save_user_blocked_url(
+        {
+            "bn_id": bn_id,
+            "url": norm_url,
+            "domain": domain,
+            "notes": notes,
+            "trained": 1,
+            "created_at": now_iso,
+        }
+    )
+    db.save_tested_sample(
+        {
+            "sample_id": f"BNSMP-{uuid.uuid4().hex[:8].upper()}",
+            "module": "url",
+            "input_preview": norm_url[:180],
+            "payload": {"url": norm_url, "domain": domain, "notes": notes},
+            "prediction": "PHISHING",
+            "risk_score": 100.0,
+            "analyst_label": "PHISHING",
+            "model_version": "url_v3_lr+user_block_trained",
+            "created_at": now_iso,
+        }
+    )
+    return jsonify(
+        {
+            "status": "saved",
+            "trained": True,
+            "domain": domain,
+            "classification": "MALICIOUS",
+            "feedback": fb,
+        }
+    ), 201
+
+
 @extension_bp.route("/api/extension/email-telemetry", methods=["POST"])
 def ingest_email_extension_telemetry():
     """Ingest privacy-preserving Gmail pre-open scan & action metadata (never raw email bodies)."""
