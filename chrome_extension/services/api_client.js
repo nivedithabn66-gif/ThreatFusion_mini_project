@@ -31,9 +31,9 @@ async function requestJson(path, options = {}) {
       if (!resp.ok) {
         const err = new Error(data.error || `Backend returned HTTP ${resp.status}`);
         err.status = resp.status;
-        if (resp.status >= 500 && attempt < maxRetries) {
+        if ((resp.status >= 500 || resp.status === 429) && attempt < maxRetries) {
           lastError = err;
-          await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
           continue;
         }
         throw err;
@@ -41,8 +41,8 @@ async function requestJson(path, options = {}) {
       return data;
     } catch (err) {
       lastError = err?.name === 'AbortError' ? new Error(`Backend request timed out after ${timeoutMs}ms`) : err;
-      if (attempt < maxRetries && (!err?.status || err.status >= 500)) {
-        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+      if (attempt < maxRetries && (!err?.status || err.status >= 500 || err.status === 429)) {
+        await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
         continue;
       }
       throw lastError;
@@ -86,6 +86,8 @@ export async function scanEmailBackend({ subject = '', body = '' }) {
   return requestJson('/api/email/scan', {
     method: 'POST',
     body: { subject, body },
+    timeoutMs: 10000,
+    retries: 1,
   });
 }
 

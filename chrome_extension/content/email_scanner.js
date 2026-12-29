@@ -41,6 +41,7 @@
   let lastOpenSignature = '';
   const rowResultsByKey = new Map();
   const rowSigByKey = new Map();
+  const inFlightRowPromises = new Map();
   let debounceTimer = null;
   let inFlightScanKey = null;
   let stageTimer = null;
@@ -531,47 +532,96 @@
     }
 
     const sig = `${extracted.subject}|${extracted.snippet}|${extracted.links.join(',')}|${cachedSettings.emailScanningConsent}`;
-    if (!forceRescan && rowSigByKey.get(extracted.messageKey) === sig && rowResultsByKey.has(extracted.messageKey)) {
-      return rowResultsByKey.get(extracted.messageKey);
+    const cachedRow = rowResultsByKey.get(extracted.messageKey);
+    if (
+      !forceRescan &&
+      rowSigByKey.get(extracted.messageKey) === sig &&
+      cachedRow &&
+      cachedRow.classification !== 'SCAN_UNAVAILABLE'
+    ) {
+      return cachedRow;
     }
-    rowSigByKey.set(extracted.messageKey, sig);
-
-    const resp = await sendRuntimeMessage({
-      type: 'TF_SCAN_EMAIL',
-      messageKey: extracted.messageKey,
-      sender: extracted.sender,
-      subject: extracted.subject,
-      snippet: extracted.snippet,
-      links: extracted.links,
-      scanScope: 'inbox_preview',
-      forceRescan,
-    });
-
-    const result = resp?.ok
-      ? resp.data
-      : {
-          classification: 'SCAN_UNAVAILABLE',
-          senderDisplay: extracted.sender?.email || extracted.sender?.name || 'Unknown',
-          reasons: [resp?.error || 'Backend unreachable or timed out.'],
-        };
-
-    if (!cachedSettings.emailScanningConsent && result.classification !== 'MALICIOUS') {
-      setRowBadge(row, 'CONSENT_DISABLED');
-    } else {
-      setRowBadge(row, result.classification);
+    if (!forceRescan && inFlightRowPromises.has(extracted.messageKey)) {
+      return inFlightRowPromises.get(extracted.messageKey);
     }
-    rowResultsByKey.set(extracted.messageKey, result);
-    return result;
+
+    const scanPromise = (async () => {
+      let result;
+      try {
+        const resp = await sendRuntimeMessage({
+          type: 'TF_SCAN_EMAIL',
+          messageKey: extracted.messageKey,
+          sender: extracted.sender,
+          subject: extracted.subject,
+          snippet: extracted.snippet,
+          links: extracted.links,
+          scanScope: 'inbox_preview',
+          forceRescan,
+        });
+
+        result = resp?.ok
+          ? resp.data
+          : {
+              classification: 'SCAN_UNAVAILABLE',
+              senderDisplay: extracted.sender?.email || extracted.sender?.name || 'Unknown',
+              reasons: [resp?.error || 'Backend unreachable or timed out.'],
+            };
+      } finally {
+        inFlightRowPromises.delete(extracted.messageKey);
+      }
+
+      if (!cachedSettings.emailScanningConsent && result.classification !== 'MALICIOUS') {
+        setRowBadge(row, 'CONSENT_DISABLED');
+      } else {
+        setRowBadge(row, result.classification);
+      }
+
+      if (result.classification !== 'SCAN_UNAVAILABLE') {
+        rowSigByKey.set(extracted.messageKey, sig);
+      } else {
+        rowSigByKey.delete(extracted.messageKey);
+      }
+      rowResultsByKey.set(extracted.messageKey, result);
+      return result;
+    })();
+
+    inFlightRowPromises.set(extracted.messageKey, scanPromise);
+    return scanPromise;
   }
 
-  function scanVisibleInboxRows({ forceRescan = false } = {}) {
+  let inboxQueueRunning = false;
+  let inboxRescanPending = false;
+  async function scanVisibleInboxRows({ forceRescan = false } = {}) {
     const adapter = window.ThreatFusionEmailAdapter;
     if (!adapter || !adapter.isSupportedPage()) return;
+    if (inboxQueueRunning && !forceRescan) {
+      inboxRescanPending = true;
+      return;
+    }
+
     const rows = Array.from(
       document.querySelectorAll('tr.zA, div[role="row"].zA, tr[role="row"], [data-tf-email-row]')
     );
-    for (const row of rows) {
-      scanInboxRow(row, { forceRescan });
+    if (rows.length === 0) return;
+
+    inboxQueueRunning = true;
+    inboxRescanPending = false;
+    let idx = 0;
+    const workerCount = Math.min(3, rows.length);
+    async function worker() {
+      while (idx < rows.length) {
+        const row = rows[idx++];
+        await scanInboxRow(row, { forceRescan });
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    } finally {
+      inboxQueueRunning = false;
+      if (inboxRescanPending) {
+        inboxRescanPending = false;
+        scanVisibleInboxRows({ forceRescan: false });
+      }
     }
   }
 
