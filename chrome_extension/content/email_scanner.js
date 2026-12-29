@@ -52,19 +52,37 @@
     style.setAttribute('id', 'tf-preopen-styles');
     style.textContent = `
       @keyframes tf-spin { to { transform: rotate(360deg); } }
+      @keyframes tf-scanline-sweep {
+        0% { top: 4%; opacity: 0.25; }
+        50% { top: 94%; opacity: 0.9; }
+        100% { top: 4%; opacity: 0.25; }
+      }
       #tf-preopen-overlay, #tf-preopen-warning-modal, #tf-link-warning-modal {
         position: fixed; inset: 0; z-index: 2147483646;
-        background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(8px);
+        background: rgba(2, 6, 23, 0.42); backdrop-filter: blur(6px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
         font-family: Inter, system-ui, -apple-system, sans-serif;
+        overflow: hidden;
       }
+      .tf-scan-beams {
+        position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+      }
+      .tf-scan-line {
+        position: absolute; left: 0; right: 0; height: 2px;
+        background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.85) 20%, rgba(34, 211, 238, 0.95) 50%, rgba(56, 189, 248, 0.85) 80%, transparent 100%);
+        box-shadow: 0 0 18px 4px rgba(56, 189, 248, 0.45);
+        animation: tf-scanline-sweep 2.2s ease-in-out infinite;
+      }
+      .tf-scan-line.beam-2 { animation-delay: -0.75s; opacity: 0.55; height: 1.5px; }
+      .tf-scan-line.beam-3 { animation-delay: -1.45s; opacity: 0.35; height: 1px; }
       .tf-modal {
+        position: relative; z-index: 1;
         width: 100%; max-width: 520px; border-radius: 14px; padding: 22px;
-        background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;
+        background: rgba(255, 255, 255, 0.92); color: #0f172a; border: 1px solid rgba(203, 213, 225, 0.85);
         box-shadow: 0 20px 50px rgba(2, 6, 23, 0.35);
       }
       @media (prefers-color-scheme: dark) {
-        .tf-modal { background: #0f172a; color: #f8fafc; border-color: #334155; }
+        .tf-modal { background: rgba(15, 23, 42, 0.92); color: #f8fafc; border-color: #334155; }
         .tf-meta-box { background: #1e293b !important; border-color: #334155 !important; }
       }
       .tf-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -78,9 +96,6 @@
         width: 18px; height: 18px; border: 2.5px solid #93c5fd; border-top-color: #2563eb;
         border-radius: 50%; animation: tf-spin 0.8s linear infinite; display: inline-block;
       }
-      .tf-stage-list { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-      .tf-stage-item { display: flex; align-items: center; gap: 8px; opacity: 0.65; }
-      .tf-stage-item.active { opacity: 1; font-weight: 600; color: #2563eb; }
       .tf-meta-box {
         background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
         padding: 12px; margin: 12px 0; font-size: 13px; display: flex; flex-direction: column; gap: 5px;
@@ -209,29 +224,27 @@
     meta.appendChild(senderLine);
     meta.appendChild(subjLine);
 
-    const stageList = document.createElement('ul');
-    stageList.className = 'tf-stage-list';
-    const stageEls = STAGES.map((label, idx) => {
-      const li = document.createElement('li');
-      li.className = idx === 0 ? 'tf-stage-item active' : 'tf-stage-item';
-      li.textContent = `• ${label}`;
-      stageList.appendChild(li);
-      return li;
-    });
+    const beams = document.createElement('div');
+    beams.className = 'tf-scan-beams';
+    const line1 = document.createElement('div');
+    line1.className = 'tf-scan-line beam-1';
+    const line2 = document.createElement('div');
+    line2.className = 'tf-scan-line beam-2';
+    const line3 = document.createElement('div');
+    line3.className = 'tf-scan-line beam-3';
+    beams.appendChild(line1);
+    beams.appendChild(line2);
+    beams.appendChild(line3);
 
-    let activeIdx = 0;
-    stageTimer = setInterval(() => {
-      if (activeIdx < stageEls.length - 1) {
-        stageEls[activeIdx].className = 'tf-stage-item';
-        activeIdx += 1;
-        stageEls[activeIdx].className = 'tf-stage-item active';
-      }
-    }, 320);
+    const scanNote = document.createElement('div');
+    scanNote.style.cssText = 'font-size:12px;opacity:0.8;margin-top:4px;';
+    scanNote.textContent = 'Running sender, keyword, URL, and ML verification before opening...';
 
     modal.appendChild(head);
     modal.appendChild(statusLine);
     modal.appendChild(meta);
-    modal.appendChild(stageList);
+    modal.appendChild(scanNote);
+    overlay.appendChild(beams);
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
     return overlay;
@@ -461,6 +474,18 @@
       }
     }
 
+    const rescanBtn = document.createElement('button');
+    rescanBtn.id = 'tf-btn-rescan';
+    rescanBtn.setAttribute('id', 'tf-btn-rescan');
+    rescanBtn.className = 'tf-btn tf-btn-ghost';
+    rescanBtn.setAttribute('data-tf-btn', 'rescan');
+    rescanBtn.textContent = 'Rescan Email';
+    rescanBtn.addEventListener('click', () => {
+      removeOverlay();
+      handlePreOpenRow(row, originalTarget, { forceRescan: true });
+    });
+    btnRow.appendChild(rescanBtn);
+
     const cancelBtn = document.createElement('button');
     cancelBtn.id = 'tf-btn-cancel';
     cancelBtn.setAttribute('id', 'tf-btn-cancel');
@@ -550,7 +575,7 @@
     }
   }
 
-  async function handlePreOpenRow(row, originalTarget = null) {
+  async function handlePreOpenRow(row, originalTarget = null, { forceRescan = false } = {}) {
     const adapter = window.ThreatFusionEmailAdapter;
     if (!adapter || !adapter.isSupportedPage() || !row) return;
 
@@ -560,9 +585,14 @@
       return;
     }
 
+    if (forceRescan) {
+      rowResultsByKey.delete(extracted.messageKey);
+      rowSigByKey.delete(extracted.messageKey);
+    }
+
     // If already scanned and decision is ready, act immediately without duplicate backend call
     const existing = rowResultsByKey.get(extracted.messageKey);
-    if (existing) {
+    if (!forceRescan && existing) {
       if (existing.classification === 'SAFE') {
         adapter.openInboxRow(row, originalTarget);
         return;
@@ -579,7 +609,7 @@
     showScanningOverlay(extracted);
 
     try {
-      const result = (await scanInboxRow(row)) || {
+      const result = (await scanInboxRow(row, { forceRescan })) || {
         classification: 'SCAN_UNAVAILABLE',
         senderDisplay: extracted.sender?.email || 'Unknown',
         reasons: ['Scan unavailable.'],
@@ -663,6 +693,21 @@
       banner.appendChild(detail);
     }
 
+    const bannerActions = document.createElement('div');
+    bannerActions.style.cssText = 'display:flex;gap:8px;margin-top:4px;';
+    const bannerRescanBtn = document.createElement('button');
+    bannerRescanBtn.id = 'tf-banner-rescan';
+    bannerRescanBtn.setAttribute('id', 'tf-banner-rescan');
+    bannerRescanBtn.style.cssText =
+      'border:1px solid currentColor;background:transparent;color:inherit;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;';
+    bannerRescanBtn.textContent = 'Rescan Email';
+    bannerRescanBtn.addEventListener('click', () => {
+      lastOpenSignature = '';
+      scanVisibleEmail();
+    });
+    bannerActions.appendChild(bannerRescanBtn);
+    banner.appendChild(bannerActions);
+
     mountTarget.prepend(banner);
   }
 
@@ -681,6 +726,7 @@
     const desc = document.createElement('div');
     desc.style.cssText = 'font-size:13px;word-break:break-all;margin-bottom:12px;';
     desc.textContent = `Target URL: ${href}`;
+
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'tf-btn tf-btn-ghost';
     cancelBtn.textContent = 'Close';
