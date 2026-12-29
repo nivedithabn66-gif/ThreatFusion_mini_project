@@ -283,13 +283,23 @@
   });
 
   if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    document.documentElement.dataset.tfExtensionPresent = '1';
+    if (chrome?.runtime?.id) {
+      document.documentElement.dataset.tfExtensionPresent = '1';
+    }
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.data?.type !== 'TF_OPEN_EXTENSION_DASHBOARD') return;
+      if (!chrome?.runtime?.id) {
+        delete document.documentElement.dataset.tfExtensionPresent;
+        window.postMessage({ type: 'TF_OPEN_EXTENSION_DASHBOARD_ACK', ok: false }, window.location.origin);
+        return;
+      }
       sendRuntimeMsg({
         type: 'TF_OPEN_EXTENSION_DASHBOARD',
         target: event.data?.target || 'url',
       }).then((res) => {
+        if (!res?.ok) {
+          delete document.documentElement.dataset.tfExtensionPresent;
+        }
         window.postMessage(
           { type: 'TF_OPEN_EXTENSION_DASHBOARD_ACK', ok: Boolean(res?.ok) },
           window.location.origin
