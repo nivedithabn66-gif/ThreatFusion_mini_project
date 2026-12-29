@@ -39,6 +39,7 @@
   };
 
   let lastOpenSignature = '';
+  let stage2ArmedKey = null;
   const rowResultsByKey = new Map();
   const rowSigByKey = new Map();
   const inFlightRowPromises = new Map();
@@ -1149,14 +1150,21 @@
   }
 
   let stage2InFlight = false;
-  async function scanVisibleEmail() {
+  async function scanVisibleEmail({ explicit = false } = {}) {
     const adapter = window.ThreatFusionEmailAdapter;
     if (!adapter || !adapter.isSupportedPage()) return;
     if (stage2InFlight) return;
+    if (!explicit && !stage2ArmedKey) {
+      removeStage2Overlay();
+      return;
+    }
 
     const extracted = adapter.extractOpenEmail();
     if (!extracted) {
       removeStage2Overlay();
+      return;
+    }
+    if (!explicit && stage2ArmedKey && extracted.messageKey !== stage2ArmedKey && !previewApprovedKeys.has(extracted.messageKey)) {
       return;
     }
 
@@ -1243,7 +1251,10 @@
     const extracted = adapter.extractInboxRowData(row);
     const existing = extracted ? rowResultsByKey.get(extracted.messageKey) : null;
     if (existing?.classification === 'SAFE') {
-      return; // Already verified SAFE: allow native Gmail click to open immediately
+      if (extracted?.messageKey) {
+        stage2ArmedKey = extracted.messageKey;
+      }
+      return; // Already verified SAFE in Stage 1: allow native Gmail click to open, then Stage-2 deep scan runs
     }
 
     event.preventDefault();
@@ -1258,6 +1269,9 @@
         lastMouseDownAt = now;
       } else if (event.type === 'click' && lastMouseDownRow === row && now - lastMouseDownAt < 400) {
         return;
+      }
+      if (extracted?.messageKey) {
+        stage2ArmedKey = extracted.messageKey;
       }
       handlePreOpenRow(row, event.target);
     }
@@ -1288,6 +1302,9 @@
     const extracted = adapter.extractInboxRowData(row);
     const existing = extracted ? rowResultsByKey.get(extracted.messageKey) : null;
     if (existing?.classification === 'SAFE') {
+      if (extracted?.messageKey) {
+        stage2ArmedKey = extracted.messageKey;
+      }
       return;
     }
 
@@ -1295,6 +1312,9 @@
     event.stopPropagation();
     if (typeof event.stopImmediatePropagation === 'function') {
       event.stopImmediatePropagation();
+    }
+    if (extracted?.messageKey) {
+      stage2ArmedKey = extracted.messageKey;
     }
     handlePreOpenRow(row, row);
   }
@@ -1304,11 +1324,25 @@
   document.addEventListener('click', onDocumentClickCapture, true);
   document.addEventListener('keydown', onDocumentKeydownCapture, true);
 
+  function isThreadHash(hash) {
+    return /#[^/]+\/[A-Za-z0-9_-]{6,}/.test(String(hash || ''));
+  }
+
   window.addEventListener?.('hashchange', () => {
     lastOpenSignature = '';
+    if (!isThreadHash(window.location.hash)) {
+      stage2ArmedKey = null;
+      removeStage2Overlay();
+      removeOverlay();
+      setTimeout(() => {
+        scanVisibleInboxRows();
+      }, 100);
+      return;
+    }
     setTimeout(() => {
-      scanVisibleInboxRows();
-      scanVisibleEmail();
+      if (stage2ArmedKey) {
+        scanVisibleEmail();
+      }
     }, 100);
   });
 
@@ -1333,7 +1367,7 @@
   window.__tfEmailScannerTestApi = {
     refreshSettings,
     scanVisibleInboxRows,
-    scanVisibleOpenEmail: scanVisibleEmail,
+    scanVisibleOpenEmail: () => scanVisibleEmail({ explicit: true }),
   };
 
   window.__tfEmailScannerController = {
@@ -1346,7 +1380,6 @@
 
   refreshSettings().then(() => {
     scanVisibleInboxRows({ showOverlay: true });
-    scanVisibleEmail();
   });
 
   if (typeof MutationObserver !== 'undefined' && document.body) {
@@ -1354,7 +1387,9 @@
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         scanVisibleInboxRows();
-        scanVisibleEmail();
+        if (stage2ArmedKey) {
+          scanVisibleEmail();
+        }
       }, 300);
     });
     observer.observe(document.body, { childList: true, subtree: true });

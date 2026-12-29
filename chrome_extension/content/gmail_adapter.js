@@ -112,6 +112,8 @@
       const subjEl = this.getSubjectElement();
       const bodyEl = this.getBodyElement();
       if (!subjEl && !bodyEl) return null;
+      if (subjEl && subjEl.offsetParent === null) return null;
+      if (!subjEl && bodyEl && bodyEl.offsetParent === null) return null;
 
       const subject = (subjEl?.textContent || '').trim();
       const body = (bodyEl?.innerText || bodyEl?.textContent || '').trim();
