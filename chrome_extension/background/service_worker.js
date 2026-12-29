@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ThreatFusion AI MV3 Background Service Worker.
  */
 
@@ -9,20 +9,22 @@ import {
   reportFalsePositiveBackend,
 } from '../services/api_client.js';
 import { getEmailStats, getSettings, getTabStatus, saveSettings } from '../services/storage_service.js';
-import { EXPECTED_URL_MODEL_VERSION } from '../services/url_analyzer.js';
 import { initNavigationMonitor } from './navigation_monitor.js';
 import { evaluateEmailPayload, evaluateUrlForTab, markUrlAllowOnce, recordEmailMovedToSpam } from './protection_manager.js';
-import { clearAllDynamicRules, getDynamicBlockRules, installTemporaryAllowRule, syncAllBlockingRules } from './rule_manager.js';
+import { clearAllDynamicRules, getDynamicBlockRules, installTemporaryAllowRule, pruneExpiredTemporaryAllowRules, syncAllBlockingRules } from './rule_manager.js';
 
 initNavigationMonitor();
-syncAllBlockingRules();
+// Authoritative sync on service-worker startup (covers install/update/browser restart/SW wake).
+syncAllBlockingRules().then(() => pruneExpiredTemporaryAllowRules()).catch(() => {});
 
 chrome.runtime.onInstalled.addListener(async () => {
   await syncAllBlockingRules();
+  await pruneExpiredTemporaryAllowRules();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   await syncAllBlockingRules();
+  await pruneExpiredTemporaryAllowRules();
 });
 
 chrome.storage?.onChanged?.addListener?.(async (changes, areaName) => {
@@ -35,6 +37,7 @@ const PRIVILEGED_TYPES = new Set([
   'TF_CLEAR_DNR_RULES',
   'TF_REPORT_FP',
   'TF_GET_SOC_SUMMARY',
+  'TF_SYNC_BLOCKING_RULES',
 ]);
 
 function isExtensionPageSender(sender) {
@@ -95,13 +98,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         case 'TF_SYNC_BLOCKING_RULES': {
           const syncRes = await syncAllBlockingRules();
-          sendResponse({ ok: syncRes.ok, data: syncRes, error: syncRes.error });
+          sendResponse({ ok: syncRes.ok, data: syncRes, error: syncRes.error || undefined });
           break;
         }
         case 'TF_ALLOW_ONCE': {
           markUrlAllowOnce(message.url);
-          await installTemporaryAllowRule(message.url);
-          sendResponse({ ok: true });
+          const allowRuleId = await installTemporaryAllowRule(message.url);
+          sendResponse({ ok: true, data: { allowRuleId } });
           break;
         }
         case 'TF_ENABLE_EMAIL_CONSENT': {

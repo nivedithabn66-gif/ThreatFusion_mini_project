@@ -3,6 +3,7 @@ import { getSettings } from '../services/storage_service.js';
 const params = new URLSearchParams(window.location.search);
 const blockedUrl = params.get('url') || 'Unknown URL';
 const classification = params.get('classification') || params.get('prediction') || 'MALICIOUS';
+const userLabel = params.get('user_label') || (classification === 'MALICIOUS' ? 'NOT LEGITIMATE' : (classification === 'SAFE' || classification === 'TRUSTED') ? 'LEGITIMATE' : classification);
 const blockingReason = params.get('blocking_reason') || '';
 const customDomain = params.get('custom_domain') || '';
 const riskScore = params.get('risk_score') || '--';
@@ -19,7 +20,7 @@ try {
   reasons = [];
 }
 
-if (classification === 'GOVERNMENT_RESTRICTED') {
+if (classification === 'GOVERNMENT_RESTRICTED' || userLabel === 'GOVERNMENT RESTRICTED') {
   const headline = document.querySelector('.headline');
   const lead = document.querySelector('.lead');
   if (headline) headline.textContent = 'Website Restricted by Official Authority';
@@ -44,7 +45,7 @@ try {
 
 document.getElementById('blockedDomain').textContent = parsedDomain;
 document.getElementById('blockedUrl').textContent = blockedUrl;
-document.getElementById('prediction').textContent = classification;
+document.getElementById('prediction').textContent = userLabel;
 document.getElementById('blockingReason').textContent = blockingReason || classification;
 document.getElementById('riskScore').textContent = riskScore !== '--' ? `${Number(riskScore).toFixed(1)}/100` : '--';
 document.getElementById('modelVersion').textContent = modelVersion;
@@ -52,6 +53,8 @@ document.getElementById('modelVersion').textContent = modelVersion;
 const continueBtn = document.getElementById('continueBtn');
 const allowContinue =
   blockingReason === 'USER_CONFIGURED_BLOCKLIST' ||
+  blockingReason === 'UNVERIFIED_POLICY' ||
+  blockingReason === 'SUSPICIOUS_POLICY' ||
   classification === 'UNVERIFIED' ||
   classification === 'SUSPICIOUS';
 if (continueBtn && allowContinue && blockedUrl.startsWith('http')) {

@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 
 const memStore = {};
 let dynamicRules = [];
@@ -296,8 +296,35 @@ assert.ok(unitStats.emailsScanned >= 1);
 assert.ok(unitStats.suspiciousEmailsDetected >= 1);
 assert.ok(unitStats.emailsMovedToSpam >= 1);
 
+// 14b. Default-blocklist migration: missing defaults are seeded once; user removal is respected after seeding
+{
+  const { getSettings: gs, saveSettings: ss, DEFAULT_CUSTOM_BLOCKED_DOMAINS: defs } = await import('../services/storage_service.js');
+  // Simulate pre-migration stored settings with empty custom blocklist
+  memStore.tf_settings = { protectionEnabled: true, urlScanningEnabled: true, customBlockedDomains: [], blocklistDefaultsSeeded: false };
+  const migrated = await gs();
+  assert.equal(migrated.blocklistDefaultsSeeded, true);
+  assert.equal(migrated.customBlockedDomains.length, defs.length);
+  assert.ok(migrated.customBlockedDomains.some((d) => d.domain === 'hitv.app'));
+  assert.ok(migrated.customBlockedDomains.some((d) => d.domain === 'castleapp.com'));
+
+  // User removes a default domain -> must NOT be re-seeded
+  const afterRemove = migrated.customBlockedDomains.filter((d) => d.domain !== 'hitv.app');
+  await ss({ customBlockedDomains: afterRemove, blocklistDefaultsSeeded: true });
+  const afterGet = await gs();
+  assert.equal(afterGet.customBlockedDomains.some((d) => d.domain === 'hitv.app'), false);
+  assert.equal(afterGet.customBlockedDomains.some((d) => d.domain === 'castleapp.com'), true);
+
+  // Seed flag missing but defaults absent (upgrade edge case): re-seed missing defaults once
+  memStore.tf_settings = { protectionEnabled: true, urlScanningEnabled: true, customBlockedDomains: [{ domain: 'customonly.example', includeSubdomains: true }], blocklistDefaultsSeeded: false };
+  const reseeded = await gs();
+  assert.ok(reseeded.customBlockedDomains.some((d) => d.domain === 'hitv.app'));
+  assert.ok(reseeded.customBlockedDomains.some((d) => d.domain === 'castleapp.com'));
+  assert.ok(reseeded.customBlockedDomains.some((d) => d.domain === 'customonly.example'));
+  assert.equal(reseeded.blocklistDefaultsSeeded, true);
+}
+
 // 15. Custom blocklist (hitv.app, castleapp.com), configurable UNVERIFIED blocking, and DNR sync
-const { syncCustomDomainDnrRules } = await import('../background/rule_manager.js');
+const { syncCustomDomainDnrRules, syncAllBlockingRules, pruneExpiredTemporaryAllowRules } = await import('../background/rule_manager.js');
 const { markUrlAllowOnce } = await import('../background/protection_manager.js');
 const { matchCustomBlockedDomain, getSettings: getExtSettings } = await import('../services/storage_service.js');
 
@@ -398,13 +425,83 @@ for (const strictVal of [false, true]) {
   }
 }
 
+// Custom blocklist remains enforced even when URL scanning toggle is OFF (protection still ON)
+await saveSettings({
+  protectionEnabled: true,
+  urlScanningEnabled: false,
+  customBlockedDomains: [
+    { domain: 'hitv.app', includeSubdomains: true },
+    { domain: 'castleapp.com', includeSubdomains: true },
+  ],
+});
+const syncOffScan = await syncCustomDomainDnrRules(await getExtSettings());
+assert.equal(syncOffScan, 2);
+mockMode = 'unavailable';
+// hitv.app was allow-onced earlier in this test; use castleapp.com to verify fresh block behavior.
+const castleWithUrlScanOff = await evaluateUrlForTab('https://castleapp.com/', 95);
+assert.equal(castleWithUrlScanOff.blocking_reason, 'USER_CONFIGURED_BLOCKLIST');
+assert.equal(castleWithUrlScanOff.isThreat, true);
+const ytWithUrlScanOff = await evaluateUrlForTab('https://www.youtube.com/watch?v=test', 96);
+assert.equal(ytWithUrlScanOff.isThreat, false);
+assert.equal(ytWithUrlScanOff.status, 'DISABLED'); // non-custom URL scanning disabled
+mockMode = 'normal';
+
 // Disabling protection clears custom DNR rules
-await saveSettings({ protectionEnabled: false });
+await saveSettings({ protectionEnabled: false, urlScanningEnabled: true });
 await syncCustomDomainDnrRules(await getExtSettings());
 assert.equal((await getDynamicBlockRules()).length, 0);
+// 17. syncAllBlockingRules authoritative report + allow-rule persistence/cleanup + bad-entry handling
+await clearAllDynamicRules();
+await saveSettings({
+  protectionEnabled: true,
+  urlScanningEnabled: true,
+  customBlockedDomains: [
+    { domain: 'hitv.app', includeSubdomains: true },
+    { domain: 'bad domain value', includeSubdomains: true },
+    { domain: 'castleapp.com', includeSubdomains: true },
+  ],
+});
+const syncReport = await syncAllBlockingRules();
+assert.equal(syncReport.ok, true);
+assert.equal(syncReport.customRuleCount, 2);
+assert.equal(syncReport.activeCustomDomains.some((d) => d.domain === 'hitv.app'), true);
+assert.equal(syncReport.activeCustomDomains.some((d) => d.domain === 'castleapp.com'), true);
+assert.equal(syncReport.activeCustomDomains.some((d) => d.domain === 'bad domain value'), false);
+
+const { installTemporaryAllowRule } = await import('../background/rule_manager.js');
+const allowRuleId = await installTemporaryAllowRule('https://hitv.app/', 60 * 60 * 1000);
+assert.ok(typeof allowRuleId === 'number');
+const rulesAfterAllow = await getDynamicBlockRules();
+assert.equal(rulesAfterAllow.some((r) => r.id === allowRuleId && r.action?.type === 'allow'), true);
+// Expire allow rule and ensure sync/prune removes it.
+memStore.tf_allow_expiries[String(allowRuleId)].expiresAt = Date.now() - 1000;
+const pruned = await pruneExpiredTemporaryAllowRules();
+assert.ok(pruned >= 1);
+const rulesAfterPrune = await getDynamicBlockRules();
+assert.equal(rulesAfterPrune.some((r) => r.id === allowRuleId), false);
+assert.equal(rulesAfterPrune.filter((r) => r.id >= 2000 && r.id < 2500).length, 2);
+
+// Duplicate custom entries should not create duplicate rules
+await saveSettings({
+  protectionEnabled: true,
+  urlScanningEnabled: true,
+  customBlockedDomains: [
+    { domain: 'hitv.app', includeSubdomains: true },
+    { domain: 'https://hitv.app/path', includeSubdomains: true },
+    { domain: 'castleapp.com', includeSubdomains: true },
+  ],
+});
+const dedupReport = await syncAllBlockingRules();
+assert.equal(dedupReport.customRuleCount, 2);
+assert.equal((await getDynamicBlockRules()).filter((r) => r.id >= 2000 && r.id < 2500).length, 2);
 
 // 16. Run full Gmail DOM fixture suite (15 pre-open/inbox/deep-scan scenarios)
 const { runGmailPreOpenSuite } = await import('./gmail_dom_fixture.mjs');
 await runGmailPreOpenSuite();
 
 console.log('ALL_EXTENSION_UNIT_TESTS_PASSED');
+
+
+
+
+

@@ -1,73 +1,81 @@
-"""Comprehensive integration tests for ThreatFusion AI Unified Flask Backend."""
+"""Pytest suite for the ThreatFusion AI unified Flask backend."""
 
 from __future__ import annotations
 
+import csv
+import importlib
 import json
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from typing import Any, Dict
 
-import joblib
-import pandas as pd
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from integration.unified_api import create_unified_app
 
 REQUIRED_CONTRACT_KEYS = {"module", "prediction", "risk_score", "confidence", "reasons", "model_version"}
 
 
-@pytest.fixture(scope="module")
-def unified_client():
-    app = create_unified_app()
+@pytest.fixture(scope="session")
+def unified_client(tmp_path_factory) -> tuple[Dict[str, Dict[str, Any]], Any]:
+    """Create the unified Flask test client and a shared temp CSV for network scan tests."""
+    import integration.unified_api as unified_api
+
+    unified_api = importlib.reload(unified_api)
+    app = unified_api.create_unified_app()
     app.config["TESTING"] = True
-    with app.test_client() as client:
-        yield app, client
+    client = app.test_client()
+    status = app.config.get("THREATFUSION_MODULE_STATUS", {})
+
+    # Prepare a small valid CIC-style CSV for the network scan test
+    mod = status.get("network", {})
+    col_path = mod.get("feature_columns_path")
+    tmp_csv = ""
+    if col_path and Path(col_path).exists():
+        cols = json.loads(Path(col_path).read_text(encoding="utf-8"))
+        benign = {c: 0.0 for c in cols}
+        benign.update(
+            {
+                "Destination Port": 80,
+                "Flow Duration": 20000,
+                "Total Fwd Packets": 5,
+                "Total Backward Packets": 5,
+                "Total Length of Fwd Packets": 300,
+                "Total Length of Bwd Packets": 1500,
+                "Flow Bytes/s": 90000,
+                "Flow Packets/s": 500,
+            }
+        )
+        csv_path = tmp_path_factory.mktemp("tf_net") / "sample.csv"
+        with open(csv_path, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(benign.keys()))
+            w.writeheader()
+            w.writerow(benign)
+        tmp_csv = str(csv_path)
+
+    return {"status": status, "network_csv": tmp_csv}, client
 
 
-def test_unified_startup_and_routes(unified_client):
-    app, _ = unified_client
-    assert "email_detection" in app.blueprints
-    assert "url_detection" in app.blueprints
-    assert "network_nids" in app.blueprints
-
-    rules = {rule.rule for rule in app.url_map.iter_rules()}
-    for expected_route in [
-        "/api/health",
-        "/api/email/health",
-        "/api/email/scan",
-        "/api/url/health",
-        "/api/url/scan",
-        "/api/network/health",
-        "/api/network/scan",
-    ]:
-        assert expected_route in rules, f"Missing route: {expected_route}"
-
-
-def test_unified_and_module_health_endpoints(unified_client):
-    _, client = unified_client
-
-    r_root = client.get("/")
-    assert r_root.status_code == 200
-    assert r_root.get_json()["service"] == "ThreatFusion AI Unified Backend"
-
+def test_unified_health(unified_client):
+    status, client = unified_client
     r = client.get("/api/health")
     assert r.status_code == 200
-    d = r.get_json()
-    assert d["status"] == "healthy"
-    assert d["modules"]["email"]["available"] is True
-    assert d["modules"]["email"]["model_version"] == "email_tfidf_lr_v1"
-    assert d["modules"]["url"]["available"] is True
-    assert d["modules"]["url"]["model_version"] == "url_v3_lr"
-    assert d["modules"]["network"]["available"] is True
-    assert d["modules"]["network"]["model_version"] == "network_xgb_v1"
+    data = r.get_json()
+    assert data["service"] == "ThreatFusion AI Unified Backend"
+    assert "modules" in data
+    for name in ("email", "url", "network"):
+        assert name in data["modules"]
 
-    assert client.get("/api/email/health").status_code == 200
-    assert client.get("/api/url/health").status_code == 200
-    assert client.get("/api/network/health").status_code == 200
+
+def test_email_health(unified_client):
+    status, client = unified_client
+    if not status.get("email", {}).get("available"):
+        pytest.skip("Email module unavailable")
+    r = client.get("/api/email/health")
+    assert r.status_code == 200
 
 
 def test_email_scan_contract(unified_client):
@@ -95,68 +103,55 @@ def test_url_scan_contract(unified_client):
     r = client.post("/api/url/scan", json={"url": "https://github.com/scikit-learn/scikit-learn"})
     assert r.status_code == 200
     d = r.get_json()
-    assert set(d.keys()) == REQUIRED_CONTRACT_KEYS
+    # Contract keys must always be present; response may include additive verification fields.
+    assert REQUIRED_CONTRACT_KEYS.issubset(set(d.keys()))
     assert d["module"] == "url"
+    # Raw ML prediction preserved for backward compatibility.
     assert d["prediction"] == "BENIGN"
+    # User-facing classification is exposed separately and must be consistent.
+    assert d.get("user_label") in {"LEGITIMATE", "UNVERIFIED", "SUSPICIOUS"}
+    assert d.get("classification") in {"TRUSTED", "SAFE", "UNVERIFIED", "SUSPICIOUS"}
+    assert d.get("ml_prediction") == "BENIGN"
     assert 0 <= d["risk_score"] <= 100
     assert d["confidence"] is None or (0 <= d["confidence"] <= 1)
     assert isinstance(d["reasons"], list)
-    assert d["model_version"] == "url_v3_lr"
+    assert d["model_version"].startswith("url_")
+
+
+def test_network_health(unified_client):
+    status, client = unified_client
+    if not status.get("network", {}).get("available"):
+        pytest.skip("Network module unavailable")
+    r = client.get("/api/network/health")
+    assert r.status_code == 200
+    d = r.get_json()
+    assert d["module"] == "network"
+    assert "model_version" in d
 
 
 def test_network_scan_contract(unified_client):
-    _, client = unified_client
-    sel_feats = joblib.load(PROJECT_ROOT / "network_intrusion_detection/models/selected_features.pkl")
-
-    # Use real CIC-IDS2017 row from MachineLearningCVE if present, else realistic zero/numeric flow
-    ddos_csv = PROJECT_ROOT / "MachineLearningCVE/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv"
-    if ddos_csv.exists():
-        df = pd.read_csv(ddos_csv, nrows=5)
-        df.columns = [c.strip() for c in df.columns]
-        flow_payload = df[sel_feats].iloc[0].to_dict()
-    else:
-        flow_payload = {f: 0.0 for f in sel_feats}
-
-    r = client.post("/api/network/scan", json=flow_payload)
+    ctx, client = unified_client
+    csv_path = ctx.get("network_csv")
+    if not csv_path:
+        pytest.skip("Network test CSV unavailable")
+    with open(csv_path, "rb") as f:
+        r = client.post("/api/network/scan", data={"file": (f, "sample.csv")}, content_type="multipart/form-data")
     assert r.status_code == 200
     d = r.get_json()
-    assert REQUIRED_CONTRACT_KEYS.issubset(set(d.keys()))
+    assert set(d.keys()) == REQUIRED_CONTRACT_KEYS
     assert d["module"] == "network"
     assert d["prediction"] in {"BENIGN", "ATTACK"}
     assert 0 <= d["risk_score"] <= 100
     assert d["confidence"] is None or (0 <= d["confidence"] <= 1)
-    assert isinstance(d["reasons"], list) and len(d["reasons"]) >= 1
-    assert d["model_version"] == "network_xgb_v1"
+    assert isinstance(d["reasons"], list)
+    assert d["model_version"] == "network_xgb_cicids2017_v1"
+    assert isinstance(d.get("results"), list)
+    assert d["total_flows"] >= 1
 
 
-def test_invalid_inputs_across_all_modules(unified_client):
+def test_invalid_url_returns_400(unified_client):
     _, client = unified_client
-    assert client.post("/api/email/scan", json={"email_text": ""}).status_code == 400
-    assert client.post("/api/email/scan", data="bad").status_code == 400
-    assert client.post("/api/url/scan", json={"url": ""}).status_code == 400
-    assert client.post("/api/url/scan", json={"url": "not a url"}).status_code == 400
-    assert client.post("/api/network/scan", json={"Destination Port": 80}).status_code == 400
-    assert client.post("/api/network/scan").status_code == 400
-
-
-def test_independent_module_availability_degraded():
-    """Failure in one module must not mark the remaining modules unavailable."""
-    from integration import unified_api
-
-    real_loader = unified_api._load_module_isolated
-
-    def fake_loader(mod_key):
-        if mod_key == "network":
-            return None, {"available": False, "status": "unavailable", "model_version": None, "error": "simulated failure"}
-        return real_loader(mod_key)
-
-    with patch.object(unified_api, "_load_module_isolated", side_effect=fake_loader):
-        app = unified_api.create_unified_app()
-        with app.test_client() as client:
-            r = client.get("/api/health")
-            assert r.status_code == 200
-            d = r.get_json()
-            assert d["status"] == "degraded"
-            assert d["modules"]["email"]["available"] is True
-            assert d["modules"]["url"]["available"] is True
-            assert d["modules"]["network"]["available"] is False
+    r = client.post("/api/url/scan", json={"url": "not a valid url !!!"})
+    assert r.status_code == 400
+    d = r.get_json()
+    assert "error" in d

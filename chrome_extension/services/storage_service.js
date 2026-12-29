@@ -24,7 +24,9 @@ export const DEFAULT_SETTINGS = {
   blockGovernmentRestricted: true,
   blockSuspiciousSites: false,
   blockUnverifiedSites: false,
+  // Legacy default; authoritative seeding is handled by getSettings() migration.
   customBlockedDomains: DEFAULT_CUSTOM_BLOCKED_DOMAINS,
+  blocklistDefaultsSeeded: false,
   countryCode: 'IN',
   vpnMode: false,
   theme: 'light', // Default theme: Light
@@ -80,7 +82,44 @@ export const DEFAULT_EMAIL_STATS = {
 
 export async function getSettings() {
   const res = await chrome.storage.local.get('tf_settings');
-  return { ...DEFAULT_SETTINGS, ...(res.tf_settings || {}) };
+  const stored = (res.tf_settings && typeof res.tf_settings === 'object') ? res.tf_settings : {};
+  const merged = { ...DEFAULT_SETTINGS, ...stored };
+
+  // One-time migration: ensure the required default blocked domains exist.
+  // This repairs installs/upgrades where defaults were lost (e.g. empty list saved before
+  // defaults existed, or merge-overwrite). After this runs once, user removals are respected
+  // because blocklistDefaultsSeeded remains true.
+  const storedList = Array.isArray(stored.customBlockedDomains) ? stored.customBlockedDomains : null;
+  const hasBlocklistField = storedList !== null;
+  if (!stored.blocklistDefaultsSeeded && hasBlocklistField) {
+    const byDomain = new Map();
+    for (const entry of storedList) {
+      const norm = normalizeDomainEntry(entry);
+      if (norm) byDomain.set(norm.domain, norm);
+    }
+    for (const def of DEFAULT_CUSTOM_BLOCKED_DOMAINS) {
+      const norm = normalizeDomainEntry(def);
+      if (norm && !byDomain.has(norm.domain)) byDomain.set(norm.domain, norm);
+    }
+    merged.customBlockedDomains = Array.from(byDomain.values());
+    merged.blocklistDefaultsSeeded = true;
+    await chrome.storage.local.set({ tf_settings: merged });
+  } else if (!stored.blocklistDefaultsSeeded && !hasBlocklistField) {
+    // Fresh or legacy-no-field: defaults already come from DEFAULT_SETTINGS merge.
+    merged.blocklistDefaultsSeeded = true;
+    await chrome.storage.local.set({ tf_settings: merged });
+  }
+  // Defensive: always normalize persisted entries (drops malformed garbage).
+  if (Array.isArray(merged.customBlockedDomains)) {
+    const seen = new Set();
+    const normalized = [];
+    for (const entry of merged.customBlockedDomains) {
+      const norm = normalizeDomainEntry(entry);
+      if (norm && !seen.has(norm.domain)) { seen.add(norm.domain); normalized.push(norm); }
+    }
+    merged.customBlockedDomains = normalized;
+  }
+  return merged;
 }
 
 export async function saveSettings(partial) {

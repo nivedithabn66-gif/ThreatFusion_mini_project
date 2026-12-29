@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Central protection coordinator: scans URLs/emails, updates tab badges,
  * installs DNR block rules for confirmed threats, and sends browser telemetry.
  */
@@ -16,14 +16,14 @@ import {
   setCachedEmailScan,
   setTabStatus,
 } from '../services/storage_service.js';
-import { analyzeUrlWithCache, isScannableUrl } from '../services/url_analyzer.js';
+import { analyzeUrlWithCache, classificationToUserLabel, isScannableUrl, normalizeClassificationLabel } from '../services/url_analyzer.js';
 import { installDynamicBlockRule } from './rule_manager.js';
 
 const ALLOW_ONCE_URLS = new Map();
 
 export function markUrlAllowOnce(rawUrl, ttlMs = 120000) {
   try {
-    const host = new URL(rawUrl).hostname.toLowerCase();
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/\.$/, '');
     ALLOW_ONCE_URLS.set(host, Date.now() + ttlMs);
   } catch {
     // ignore invalid
@@ -32,7 +32,7 @@ export function markUrlAllowOnce(rawUrl, ttlMs = 120000) {
 
 function isAllowOnceActive(rawUrl) {
   try {
-    const host = new URL(rawUrl).hostname.toLowerCase();
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/\.$/, '');
     const exp = ALLOW_ONCE_URLS.get(host);
     if (!exp) return false;
     if (Date.now() > exp) {
@@ -46,10 +46,13 @@ function isAllowOnceActive(rawUrl) {
 }
 
 export function buildWarningPageUrl(url, scanResult) {
+  const cls = scanResult.classification || scanResult.prediction || 'MALICIOUS';
+  const userLabel = scanResult.user_label || (cls === 'MALICIOUS' ? 'NOT LEGITIMATE' : cls === 'SAFE' || cls === 'TRUSTED' ? 'LEGITIMATE' : cls);
   const params = new URLSearchParams({
     url,
-    classification: scanResult.classification || scanResult.prediction || 'MALICIOUS',
-    prediction: scanResult.classification || scanResult.prediction || 'MALICIOUS',
+    classification: cls,
+    user_label: userLabel,
+    prediction: userLabel,
     blocking_reason: scanResult.blocking_reason || '',
     risk_score: scanResult.risk_score != null ? String(scanResult.risk_score) : '--',
     model_version: scanResult.model_version || 'url_v3_lr',
@@ -87,8 +90,8 @@ export async function updateTabBadge(tabId, state) {
 
 export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanation = false, actionType = 'navigation' } = {}) {
   const settings = await getSettings();
-  if (!settings.protectionEnabled || !settings.urlScanningEnabled) {
-    const disabled = { status: 'DISABLED', url: rawUrl, prediction: 'NOT_SCANNED', reasons: ['URL protection is disabled in settings.'] };
+  if (!settings.protectionEnabled) {
+    const disabled = { status: 'DISABLED', url: rawUrl, prediction: 'NOT_SCANNED', isThreat: false, reasons: ['Protection is disabled in settings.'] };
     if (tabId !== null) {
       await setTabStatus(tabId, disabled);
       await updateTabBadge(tabId, 'OFF');
@@ -97,7 +100,7 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
   }
 
   if (!isScannableUrl(rawUrl)) {
-    const unsupported = { status: 'UNSUPPORTED', url: rawUrl, prediction: 'NOT_SCANNED', reasons: ['Browser-internal or unsupported URL.'] };
+    const unsupported = { status: 'UNSUPPORTED', url: rawUrl, prediction: 'NOT_SCANNED', isThreat: false, reasons: ['Browser-internal or unsupported URL.'] };
     if (tabId !== null) {
       await setTabStatus(tabId, unsupported);
       await updateTabBadge(tabId, 'OFF');
@@ -108,14 +111,15 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
   try {
     let parsedHost = '';
     try {
-      parsedHost = new URL(rawUrl).hostname.toLowerCase();
+      parsedHost = new URL(rawUrl).hostname.toLowerCase().replace(/\.$/, '');
     } catch {
       parsedHost = '';
     }
     const customMatch = matchCustomBlockedDomain(parsedHost, settings.customBlockedDomains);
     const nowIso = new Date().toISOString();
 
-    // 1. Explicit user-configured blocklist ALWAYS takes precedence and works offline/independently of ML
+    // 1. Explicit user-configured blocklist ALWAYS takes precedence and works offline/independently of ML.
+    //    This is enforced even when URL scanning is toggled off, as long as protection is enabled.
     if (customMatch) {
       const shouldBlock = !isAllowOnceActive(rawUrl);
       const reasons = [
@@ -126,7 +130,9 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
         url: rawUrl,
         classification: 'UNVERIFIED',
         decision: 'UNVERIFIED',
-        prediction: 'UNVERIFIED',
+        prediction: 'USER_BLOCKED',
+        user_label: 'BLOCKED (USER POLICY)',
+        final_decision: 'BLOCKED_USER_CONFIGURED',
         blocking_reason: 'USER_CONFIGURED_BLOCKLIST',
         custom_domain: customMatch.domain,
         risk_score: null,
@@ -155,29 +161,52 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
       };
     }
 
+    if (!settings.urlScanningEnabled) {
+      const disabled = { status: 'DISABLED', url: rawUrl, prediction: 'NOT_SCANNED', isThreat: false, reasons: ['URL scanning is disabled in settings.'] };
+      if (tabId !== null) {
+        await setTabStatus(tabId, disabled);
+        await updateTabBadge(tabId, 'OFF');
+      }
+      return disabled;
+    }
+
     const result = await analyzeUrlWithCache(rawUrl, { includeExplanation });
 
-    const classification = result.classification || result.decision || 'UNVERIFIED';
+    const classification = normalizeClassificationLabel(result.classification || result.decision || result.final_decision || 'UNVERIFIED');
+    const userLabel = result.user_label || classificationToUserLabel(classification);
+    const mlPrediction = result.ml_risk?.prediction || result.ml_prediction || null;
     const blockingReason = classification === 'MALICIOUS'
       ? 'CONFIRMED_MALICIOUS'
       : classification === 'GOVERNMENT_RESTRICTED'
       ? 'GOVERNMENT_RESTRICTION'
+      : classification === 'SUSPICIOUS'
+      ? 'SUSPICIOUS_POLICY'
+      : classification === 'UNVERIFIED'
+      ? 'UNVERIFIED_POLICY'
       : '';
 
-    // 2. Applicable approved government restriction or confirmed malicious threat -> BLOCK
+    // 2. Confirmed malicious / approved government restriction => block by policy.
+    // SUSPICIOUS/UNVERIFIED are caution-only by default and must NOT auto-block legitimate/unknown sites.
+    // (Never block legitimate websites just because classification is UNVERIFIED.)
     const policyBlocks = Boolean(
       (classification === 'MALICIOUS' && settings.blockMaliciousLinks) ||
         (classification === 'GOVERNMENT_RESTRICTED' && settings.blockGovernmentRestricted)
     );
-    const shouldBlock = policyBlocks && !isAllowOnceActive(rawUrl);
+    // Never block legitimate/verified-safe decisions.
+    const isLegitimate = classification === 'SAFE' || classification === 'TRUSTED';
+    const shouldBlock = !isLegitimate && policyBlocks && !isAllowOnceActive(rawUrl);
     const isSuspicious = classification === 'SUSPICIOUS';
     const isUnverified = classification === 'UNVERIFIED';
-    const reasons = result.reasons || [];
+    const reasons = result.reasons || (result.reason ? [result.reason] : []);
 
     const record = {
       ...result,
       classification,
       decision: classification,
+      final_decision: classification,
+      prediction: mlPrediction || result.prediction || classification,
+      user_label: userLabel,
+      ml_prediction: mlPrediction,
       blocking_reason: blockingReason,
       custom_domain: '',
       reasons,
@@ -350,3 +379,4 @@ export async function evaluateEmailPayload({
 export async function recordEmailMovedToSpam() {
   return incrementEmailStats({ emailsMovedToSpam: 1 });
 }
+

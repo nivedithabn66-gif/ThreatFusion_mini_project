@@ -1,3 +1,4 @@
+﻿```javascript
 import {
   clearAllExtensionData,
   getBlockedEvents,
@@ -9,303 +10,1123 @@ import {
   saveSettings,
 } from '../services/storage_service.js';
 
-const themeBtn = document.getElementById('themeBtn');
-const refreshBtn = document.getElementById('refreshBtn');
-const healthBadge = document.getElementById('healthBadge');
+/* =========================================================
+   DOM ELEMENTS
+========================================================= */
 
-const backendUrlInput = document.getElementById('backendUrlInput');
-const countrySelect = document.getElementById('countrySelect');
-const chkVpn = document.getElementById('chkVpn');
-const chkProtection = document.getElementById('chkProtection');
-const chkUrl = document.getElementById('chkUrl');
-const chkBlock = document.getElementById('chkBlock');
-const chkBlockGov = document.getElementById('chkBlockGov');
-const chkBlockSuspicious = document.getElementById('chkBlockSuspicious');
-const chkBlockUnverified = document.getElementById('chkBlockUnverified');
-const customDomainInput = document.getElementById('customDomainInput');
-const chkCustomSubdomains = document.getElementById('chkCustomSubdomains');
-const addCustomDomainBtn = document.getElementById('addCustomDomainBtn');
-const customDomainsList = document.getElementById('customDomainsList');
-const chkEmailConsent = document.getElementById('chkEmailConsent');
-const chkAutoInboxScan = document.getElementById('chkAutoInboxScan');
-const chkPreOpenProtection = document.getElementById('chkPreOpenProtection');
-const chkEmailWarnings = document.getElementById('chkEmailWarnings');
-const chkTelemetry = document.getElementById('chkTelemetry');
-const settingsStatus = document.getElementById('settingsStatus');
+const $ = (id) => document.getElementById(id);
+
+const themeBtn = $('themeBtn');
+const refreshBtn = $('refreshBtn');
+const healthBadge = $('healthBadge');
+
+const backendUrlInput = $('backendUrlInput');
+const countrySelect = $('countrySelect');
+
+const chkVpn = $('chkVpn');
+const chkProtection = $('chkProtection');
+const chkUrl = $('chkUrl');
+const chkBlock = $('chkBlock');
+
+const chkBlockGov = $('chkBlockGov');
+const chkBlockSuspicious = $('chkBlockSuspicious');
+const chkBlockUnverified = $('chkBlockUnverified');
+
+const customDomainInput = $('customDomainInput');
+const chkCustomSubdomains = $('chkCustomSubdomains');
+const addCustomDomainBtn = $('addCustomDomainBtn');
+const customDomainsList = $('customDomainsList');
+
+const chkEmailConsent = $('chkEmailConsent');
+const chkAutoInboxScan = $('chkAutoInboxScan');
+const chkPreOpenProtection = $('chkPreOpenProtection');
+const chkEmailWarnings = $('chkEmailWarnings');
+const chkTelemetry = $('chkTelemetry');
+
+const settingsStatus = $('settingsStatus');
+
+let dashboardLoading = false;
+
+/* =========================================================
+   GENERAL HELPERS
+========================================================= */
+
+function setStatus(message, type = 'info') {
+  if (!settingsStatus) return;
+
+  settingsStatus.textContent = message;
+  settingsStatus.dataset.status = type;
+}
+
+function setText(id, value) {
+  const element = $(id);
+
+  if (element) {
+    element.textContent = String(value ?? '');
+  }
+}
 
 function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
-  themeBtn.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+  const selectedTheme = theme === 'dark' ? 'dark' : 'light';
+
+  document.documentElement.setAttribute(
+    'data-theme',
+    selectedTheme
+  );
+
+  if (themeBtn) {
+    themeBtn.textContent =
+      selectedTheme === 'dark' ? 'Light Mode' : 'Dark Mode';
+  }
 }
 
-function addCell(tr, text, className = '') {
-  const td = document.createElement('td');
-  td.textContent = text;
-  if (className) td.className = className;
-  tr.appendChild(td);
+function addCell(row, value, className = '') {
+  const cell = document.createElement('td');
+
+  cell.textContent = String(value ?? '');
+
+  if (className) {
+    cell.className = className;
+  }
+
+  row.appendChild(cell);
 }
+
+function formatRisk(value) {
+  const risk = Number(value);
+
+  return Number.isFinite(risk)
+    ? `${risk.toFixed(1)}/100`
+    : '--';
+}
+
+function formatTime(value) {
+  if (!value) return '--';
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? '--'
+    : date.toLocaleTimeString();
+}
+
+function formatDate(value) {
+  if (!value) return '--';
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? '--'
+    : date.toLocaleDateString();
+}
+
+/* =========================================================
+   CHROME RUNTIME MESSAGES
+========================================================= */
+
+function sendRuntimeMessage(message) {
+  return new Promise((resolve, reject) => {
+    if (!chrome?.runtime?.sendMessage) {
+      reject(new Error('Chrome extension runtime is unavailable.'));
+      return;
+    }
+
+    chrome.runtime.sendMessage(message, (response) => {
+      const runtimeError = chrome.runtime.lastError;
+
+      if (runtimeError) {
+        reject(new Error(runtimeError.message));
+        return;
+      }
+
+      if (!response) {
+        reject(new Error('No response received from background service.'));
+        return;
+      }
+
+      resolve(response);
+    });
+  });
+}
+
+async function requestDnrRules() {
+  const response = await sendRuntimeMessage({
+    type: 'TF_GET_DNR_RULES',
+  });
+
+  if (!response?.ok) {
+    throw new Error(
+      response?.error || 'Unable to retrieve DNR rules.'
+    );
+  }
+
+  if (Array.isArray(response.data)) {
+    return response.data;
+  }
+
+  if (Array.isArray(response.data?.rules)) {
+    return response.data.rules;
+  }
+
+  return [];
+}
+
+async function synchronizeDnrRules() {
+  const response = await sendRuntimeMessage({
+    type: 'TF_SYNC_BLOCKING_RULES',
+  });
+
+  if (!response?.ok) {
+    throw new Error(
+      response?.error || 'DNR synchronization failed.'
+    );
+  }
+
+  return response;
+}
+
+/* =========================================================
+   DNR CUSTOM DOMAIN VERIFICATION
+========================================================= */
+
+function domainHasActiveRule(domain, rules) {
+  const normalizedDomain = String(domain || '')
+    .trim()
+    .toLowerCase();
+
+  if (!normalizedDomain) return false;
+
+  return rules.some((rule) => {
+    const urlFilter = String(
+      rule.condition?.urlFilter || ''
+    ).toLowerCase();
+
+    const redirectUrl = String(
+      rule.action?.redirect?.url || ''
+    ).toLowerCase();
+
+    const customDomain = (() => {
+      try {
+        return new URL(redirectUrl)
+          .searchParams
+          .get('custom_domain')
+          ?.toLowerCase();
+      } catch {
+        return null;
+      }
+    })();
+
+    return (
+      customDomain === normalizedDomain ||
+      urlFilter === `||${normalizedDomain}^`
+    );
+  });
+}
+
+function getActiveCustomRuleCount(rules, settings) {
+  if (!settings.protectionEnabled) return 0;
+
+  const domains = (settings.customBlockedDomains || [])
+    .map(normalizeDomainEntry)
+    .filter(Boolean);
+
+  return domains.filter((entry) =>
+    domainHasActiveRule(entry.domain, rules)
+  ).length;
+}
+
+/* =========================================================
+   CUSTOM BLOCKLIST DISPLAY
+========================================================= */
+
+async function loadCustomDomains(settings) {
+  if (!customDomainsList) return;
+
+  customDomainsList.replaceChildren();
+
+  let activeRules = [];
+
+  try {
+    activeRules = await requestDnrRules();
+  } catch (error) {
+    console.error('DNR rule retrieval failed:', error);
+  }
+
+  const entries = (settings.customBlockedDomains || [])
+    .map(normalizeDomainEntry)
+    .filter(Boolean);
+
+  if (entries.length === 0) {
+    const empty = document.createElement('li');
+
+    empty.textContent = 'No custom blocked domains added yet.';
+
+    customDomainsList.appendChild(empty);
+    return;
+  }
+
+  for (const entry of entries) {
+    const isActive =
+      Boolean(settings.protectionEnabled) &&
+      domainHasActiveRule(entry.domain, activeRules);
+
+    const li = document.createElement('li');
+
+    li.style.cssText = [
+      'display:flex',
+      'align-items:center',
+      'justify-content:space-between',
+      'gap:12px',
+      'margin-bottom:8px',
+      'flex-wrap:wrap',
+    ].join(';');
+
+    const label = document.createElement('span');
+
+    label.textContent =
+      `${entry.domain} ` +
+      `(${entry.includeSubdomains ? 'including subdomains' : 'exact domain'}) · ` +
+      `${isActive ? 'BLOCKING ACTIVE' : 'NOT ACTIVE'} · ` +
+      `Added ${formatDate(entry.addedAt)}`;
+
+    const removeButton = document.createElement('button');
+
+    removeButton.type = 'button';
+    removeButton.className = 'btn btn-ghost';
+    removeButton.textContent = 'Remove';
+
+    removeButton.addEventListener('click', async () => {
+      removeButton.disabled = true;
+
+      try {
+        const current = await getSettings();
+
+        const updatedDomains = (
+          current.customBlockedDomains || []
+        ).filter((item) => {
+          const normalized = normalizeDomainEntry(item);
+
+          return normalized?.domain !== entry.domain;
+        });
+
+        await saveSettings({
+          customBlockedDomains: updatedDomains,
+        });
+
+        await synchronizeDnrRules();
+
+        setStatus(
+          `Removed "${entry.domain}" and synchronized blocking rules.`,
+          'success'
+        );
+
+      } catch (error) {
+        console.error('Domain removal failed:', error);
+
+        setStatus(
+          `Failed to remove domain: ${error.message}`,
+          'error'
+        );
+
+      } finally {
+        await loadAll();
+      }
+    });
+
+    li.appendChild(label);
+    li.appendChild(removeButton);
+
+    customDomainsList.appendChild(li);
+  }
+}
+
+/* =========================================================
+   TABLE RENDERING
+========================================================= */
+
+function renderBlockedEvents(events) {
+  const tbody = $('blockedTable');
+
+  if (!tbody) return;
+
+  tbody.replaceChildren();
+
+  for (const event of events.slice(0, 25)) {
+    const row = document.createElement('tr');
+
+    addCell(row, event.url, 'mono');
+    addCell(row, event.prediction);
+
+    addCell(row, formatRisk(event.risk_score));
+
+    addCell(row, formatTime(event.timestamp));
+
+    tbody.appendChild(row);
+  }
+}
+
+function renderEmailAlerts(emails) {
+  const tbody = $('emailTable');
+
+  if (!tbody) return;
+
+  tbody.replaceChildren();
+
+  for (const email of emails.slice(0, 25)) {
+    const row = document.createElement('tr');
+
+    addCell(row, email.subjectPreview);
+    addCell(row, email.prediction);
+
+    addCell(row, formatRisk(email.risk_score));
+
+    addCell(
+      row,
+      Number(email.suspiciousLinkCount || 0)
+    );
+
+    tbody.appendChild(row);
+  }
+}
+
+function renderScanHistory(history) {
+  const tbody = $('historyTable');
+
+  if (!tbody) return;
+
+  tbody.replaceChildren();
+
+  for (const item of history.slice(0, 40)) {
+    const row = document.createElement('tr');
+
+    addCell(
+      row,
+      String(item.module || 'url').toUpperCase()
+    );
+
+    addCell(row, item.url, 'mono');
+    addCell(row, item.prediction);
+
+    addCell(row, formatRisk(item.risk_score));
+
+    addCell(row, item.model_version || '--', 'mono');
+
+    addCell(row, formatTime(item.timestamp));
+
+    tbody.appendChild(row);
+  }
+}
+
+/* =========================================================
+   KPI DATA
+========================================================= */
+
+function renderKpis(history, blocked, emails, emailStats) {
+  setText('kpiScans', history.length);
+  setText('kpiBlocked', blocked.length);
+  setText('kpiEmail', emails.length);
+
+  setText(
+    'kpiEmailsScanned',
+    emailStats.emailsScanned || 0
+  );
+
+  setText(
+    'kpiEmailsSuspicious',
+    emailStats.suspiciousEmailsDetected || 0
+  );
+
+  setText(
+    'kpiEmailsSpam',
+    emailStats.emailsMovedToSpam || 0
+  );
+
+  setText(
+    'kpiEmailsFailed',
+    emailStats.emailScanFailures || 0
+  );
+}
+
+/* =========================================================
+   BACKEND HEALTH
+========================================================= */
+
+async function loadBackendHealth() {
+  if (!healthBadge) return;
+
+  try {
+    const response = await sendRuntimeMessage({
+      type: 'TF_GET_HEALTH',
+    });
+
+    if (!response?.ok) {
+      throw new Error(
+        response?.error || 'Backend unavailable.'
+      );
+    }
+
+    healthBadge.textContent =
+      `Backend: ${response.data?.status || 'healthy'}`;
+
+    healthBadge.className = 'badge badge-safe';
+
+  } catch (error) {
+    healthBadge.textContent = 'Backend Unavailable';
+    healthBadge.className = 'badge badge-danger';
+
+    console.warn('Backend health check failed:', error.message);
+  }
+}
+
+/* =========================================================
+   DNR KPI
+========================================================= */
+
+async function loadDnrKpi(settings) {
+  try {
+    const rules = await requestDnrRules();
+
+    setText('kpiDnr', rules.length);
+
+    const activeCustomCount = getActiveCustomRuleCount(
+      rules,
+      settings
+    );
+
+    setText('kpiCustomDnr', activeCustomCount);
+
+  } catch (error) {
+    console.error('Unable to load DNR statistics:', error);
+
+    setText('kpiDnr', 'Unavailable');
+    setText('kpiCustomDnr', 'Unavailable');
+  }
+}
+
+/* =========================================================
+   SOC INCIDENTS
+========================================================= */
+
+async function loadSocIncidents() {
+  const box = $('incidentsBox');
+
+  if (!box) return;
+
+  box.replaceChildren();
+
+  try {
+    const response = await sendRuntimeMessage({
+      type: 'TF_GET_SOC_SUMMARY',
+    });
+
+    if (!response?.ok) {
+      box.textContent =
+        'Connect to the ThreatFusion backend to view unified incidents.';
+
+      return;
+    }
+
+    const incidents = response.data?.incidents || [];
+
+    if (!Array.isArray(incidents) || incidents.length === 0) {
+      box.textContent = 'No unified incidents recorded yet.';
+      return;
+    }
+
+    for (const incident of incidents.slice(0, 15)) {
+      const container = document.createElement('div');
+
+      container.className = 'inc-item';
+
+      const title = document.createElement('div');
+
+      title.style.fontWeight = '700';
+
+      title.textContent =
+        `${incident.incident_id || 'Incident'} · ` +
+        `${incident.severity || 'UNKNOWN'} ` +
+        `(${incident.risk_score ?? '--'}/100)`;
+
+      const description = document.createElement('div');
+
+      description.textContent =
+        incident.summary || 'No description available.';
+
+      container.appendChild(title);
+      container.appendChild(description);
+
+      box.appendChild(container);
+    }
+
+  } catch (error) {
+    console.error('SOC incident retrieval failed:', error);
+
+    box.textContent = 'Unable to retrieve unified incidents.';
+  }
+}
+
+/* =========================================================
+   LOAD SETTINGS INTO UI
+========================================================= */
+
+function populateSettings(settings) {
+  if (backendUrlInput) {
+    backendUrlInput.value = settings.backendUrl || '';
+  }
+
+  if (countrySelect) {
+    countrySelect.value = settings.countryCode || 'IN';
+  }
+
+  if (chkVpn) {
+    chkVpn.checked = Boolean(settings.vpnMode);
+  }
+
+  if (chkProtection) {
+    chkProtection.checked = Boolean(settings.protectionEnabled);
+  }
+
+  if (chkUrl) {
+    chkUrl.checked = Boolean(settings.urlScanningEnabled);
+  }
+
+  if (chkBlock) {
+    chkBlock.checked = Boolean(settings.blockMaliciousLinks);
+  }
+
+  if (chkBlockGov) {
+    chkBlockGov.checked = Boolean(
+      settings.blockGovernmentRestricted ?? true
+    );
+  }
+
+  if (chkBlockSuspicious) {
+    chkBlockSuspicious.checked = Boolean(
+      settings.blockSuspiciousSites
+    );
+  }
+
+  if (chkBlockUnverified) {
+    chkBlockUnverified.checked = Boolean(
+      settings.blockUnverifiedSites
+    );
+  }
+
+  if (chkEmailConsent) {
+    chkEmailConsent.checked = Boolean(
+      settings.emailScanningConsent
+    );
+  }
+
+  if (chkAutoInboxScan) {
+    chkAutoInboxScan.checked = Boolean(
+      settings.autoInboxScanEnabled
+    );
+  }
+
+  if (chkPreOpenProtection) {
+    chkPreOpenProtection.checked = Boolean(
+      settings.preOpenProtectionEnabled
+    );
+  }
+
+  if (chkEmailWarnings) {
+    chkEmailWarnings.checked = Boolean(
+      settings.suspiciousEmailWarningsEnabled
+    );
+  }
+
+  if (chkTelemetry) {
+    chkTelemetry.checked = Boolean(settings.telemetryEnabled);
+  }
+}
+
+/* =========================================================
+   MAIN DASHBOARD LOAD
+========================================================= */
 
 async function loadAll() {
-  const settings = await getSettings();
-  applyTheme(settings.theme);
+  if (dashboardLoading) return;
 
-  backendUrlInput.value = settings.backendUrl;
-  countrySelect.value = settings.countryCode || 'IN';
-  chkVpn.checked = Boolean(settings.vpnMode);
-  chkProtection.checked = Boolean(settings.protectionEnabled);
-  chkUrl.checked = Boolean(settings.urlScanningEnabled);
-  chkBlock.checked = Boolean(settings.blockMaliciousLinks);
-  if (chkBlockGov) chkBlockGov.checked = Boolean(settings.blockGovernmentRestricted ?? true);
-  if (chkBlockSuspicious) chkBlockSuspicious.checked = Boolean(settings.blockSuspiciousSites);
-  if (chkBlockUnverified) chkBlockUnverified.checked = Boolean(settings.blockUnverifiedSites);
-  chkEmailConsent.checked = Boolean(settings.emailScanningConsent);
+  dashboardLoading = true;
 
-  if (customDomainsList) {
-    customDomainsList.replaceChildren();
-    chrome.runtime.sendMessage({ type: 'TF_GET_DNR_RULES' }, (dnrResp) => {
-      const activeRules = !chrome.runtime.lastError && dnrResp?.ok ? dnrResp.data || [] : [];
-      const activeByDomain = new Map();
-      for (const r of activeRules) {
-        try {
-          const dom = new URL(r.action?.redirect?.url || '').searchParams.get('custom_domain');
-          if (dom) activeByDomain.set(dom, r.id);
-        } catch {
-          // ignore
-        }
-      }
-      for (const entry of settings.customBlockedDomains || []) {
-        const norm = normalizeDomainEntry(entry);
-        if (!norm) continue;
-        const ruleId = activeByDomain.get(norm.domain);
-        const isActive = Boolean(settings.protectionEnabled && ruleId !== undefined);
-        const li = document.createElement('li');
-        li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;';
-        const lbl = document.createElement('span');
-        const dateStr = norm.addedAt ? new Date(norm.addedAt).toLocaleDateString() : '--';
-        lbl.textContent = `${norm.domain} (${norm.includeSubdomains ? 'incl. subdomains' : 'exact'}) · ${
-          isActive ? `BLOCKED (DNR #${ruleId})` : 'NOT ACTIVE (Rule Missing)'
-        } · Added ${dateStr}`;
-        const rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'btn btn-ghost';
-        rmBtn.textContent = 'Remove';
-        rmBtn.addEventListener('click', async () => {
-          const cur = await getSettings();
-          const nextList = (cur.customBlockedDomains || []).filter(
-            (d) => normalizeDomainEntry(d)?.domain !== norm.domain
-          );
-          await saveSettings({ customBlockedDomains: nextList });
-          chrome.runtime.sendMessage({ type: 'TF_SYNC_BLOCKING_RULES' }, (syncResp) => {
-            if (chrome.runtime.lastError || !syncResp?.ok) {
-              settingsStatus.textContent = `Removed "${norm.domain}" from list, but DNR sync reported: ${syncResp?.error || 'error'}`;
-            } else {
-              settingsStatus.textContent = `Removed "${norm.domain}" and verified DNR rule removal.`;
-            }
-            loadAll();
-          });
-        });
-        li.appendChild(lbl);
-        li.appendChild(rmBtn);
-        customDomainsList.appendChild(li);
-      }
-    });
+  try {
+    const settings = await getSettings();
+
+    applyTheme(settings.theme);
+    populateSettings(settings);
+
+    const [
+      history,
+      blocked,
+      emails,
+      emailStats,
+    ] = await Promise.all([
+      getScanHistory(),
+      getBlockedEvents(),
+      getEmailAlerts(),
+      getEmailStats(),
+    ]);
+
+    renderKpis(
+      history || [],
+      blocked || [],
+      emails || [],
+      emailStats || {}
+    );
+
+    renderBlockedEvents(blocked || []);
+    renderEmailAlerts(emails || []);
+    renderScanHistory(history || []);
+
+    await Promise.all([
+      loadCustomDomains(settings),
+      loadDnrKpi(settings),
+      loadBackendHealth(),
+      loadSocIncidents(),
+    ]);
+
+  } catch (error) {
+    console.error('Dashboard loading failed:', error);
+
+    setStatus(
+      `Dashboard loading error: ${error.message}`,
+      'error'
+    );
+
+  } finally {
+    dashboardLoading = false;
   }
-  if (chkAutoInboxScan) chkAutoInboxScan.checked = Boolean(settings.autoInboxScanEnabled);
-  if (chkPreOpenProtection) chkPreOpenProtection.checked = Boolean(settings.preOpenProtectionEnabled);
-  if (chkEmailWarnings) chkEmailWarnings.checked = Boolean(settings.suspiciousEmailWarningsEnabled);
-  chkTelemetry.checked = Boolean(settings.telemetryEnabled);
-
-  const [history, blocked, emails, emailStats] = await Promise.all([
-    getScanHistory(),
-    getBlockedEvents(),
-    getEmailAlerts(),
-    getEmailStats(),
-  ]);
-
-  document.getElementById('kpiScans').textContent = String(history.length);
-  document.getElementById('kpiBlocked').textContent = String(blocked.length);
-  document.getElementById('kpiEmail').textContent = String(emails.length);
-  document.getElementById('kpiEmailsScanned').textContent = String(emailStats.emailsScanned || 0);
-  document.getElementById('kpiEmailsSuspicious').textContent = String(emailStats.suspiciousEmailsDetected || 0);
-  document.getElementById('kpiEmailsSpam').textContent = String(emailStats.emailsMovedToSpam || 0);
-  document.getElementById('kpiEmailsFailed').textContent = String(emailStats.emailScanFailures || 0);
-
-  chrome.runtime.sendMessage({ type: 'TF_GET_DNR_RULES' }, (resp) => {
-    if (chrome.runtime.lastError) {
-      document.getElementById('kpiDnr').textContent = '0';
-      return;
-    }
-    document.getElementById('kpiDnr').textContent = resp?.ok ? String(resp.data.length) : '0';
-  });
-
-  chrome.runtime.sendMessage({ type: 'TF_GET_HEALTH' }, (resp) => {
-    if (chrome.runtime.lastError || !resp?.ok) {
-      healthBadge.textContent = 'Backend Unavailable';
-      healthBadge.className = 'badge badge-danger';
-    } else {
-      healthBadge.textContent = `Backend: ${resp.data?.status || 'healthy'}`;
-      healthBadge.className = 'badge badge-safe';
-    }
-  });
-
-  // Blocked table
-  const blockedTbody = document.getElementById('blockedTable');
-  blockedTbody.replaceChildren();
-  for (const b of blocked.slice(0, 25)) {
-    const tr = document.createElement('tr');
-    addCell(tr, b.url, 'mono');
-    addCell(tr, b.prediction);
-    addCell(tr, `${Number(b.risk_score ?? 0).toFixed(1)}/100`);
-    addCell(tr, new Date(b.timestamp).toLocaleTimeString());
-    blockedTbody.appendChild(tr);
-  }
-
-  // Email alerts table
-  const emailTbody = document.getElementById('emailTable');
-  emailTbody.replaceChildren();
-  for (const e of emails.slice(0, 25)) {
-    const tr = document.createElement('tr');
-    addCell(tr, e.subjectPreview);
-    addCell(tr, e.prediction);
-    addCell(tr, `${Number(e.risk_score ?? 0).toFixed(1)}/100`);
-    addCell(tr, String(e.suspiciousLinkCount || 0));
-    emailTbody.appendChild(tr);
-  }
-
-  // History table
-  const histTbody = document.getElementById('historyTable');
-  histTbody.replaceChildren();
-  for (const h of history.slice(0, 40)) {
-    const tr = document.createElement('tr');
-    addCell(tr, String(h.module || 'url').toUpperCase());
-    addCell(tr, h.url, 'mono');
-    addCell(tr, h.prediction);
-    addCell(tr, h.risk_score != null ? `${Number(h.risk_score).toFixed(1)}/100` : '--');
-    addCell(tr, h.model_version || '--', 'mono');
-    addCell(tr, new Date(h.timestamp).toLocaleTimeString());
-    histTbody.appendChild(tr);
-  }
-
-  // Incidents from unified backend
-  const incBox = document.getElementById('incidentsBox');
-  chrome.runtime.sendMessage({ type: 'TF_GET_SOC_SUMMARY' }, (resp) => {
-    incBox.replaceChildren();
-    if (chrome.runtime.lastError || !resp?.ok) {
-      incBox.textContent = 'Connect to ThreatFusion backend to view unified incidents.';
-      return;
-    }
-    const list = resp.data?.incidents || [];
-    if (list.length === 0) {
-      incBox.textContent = 'No unified incidents recorded yet.';
-      return;
-    }
-    for (const inc of list.slice(0, 15)) {
-      const div = document.createElement('div');
-      div.className = 'inc-item';
-      const title = document.createElement('div');
-      title.style.fontWeight = '700';
-      title.textContent = `${inc.incident_id} · ${inc.severity} (${inc.risk_score}/100)`;
-      const desc = document.createElement('div');
-      desc.textContent = inc.summary;
-      div.appendChild(title);
-      div.appendChild(desc);
-      incBox.appendChild(div);
-    }
-  });
 }
 
-themeBtn.addEventListener('click', async () => {
-  const cur = document.documentElement.getAttribute('data-theme');
-  const next = cur === 'dark' ? 'light' : 'dark';
-  applyTheme(next);
-  await saveSettings({ theme: next });
+/* =========================================================
+   THEME TOGGLE
+========================================================= */
+
+themeBtn?.addEventListener('click', async () => {
+  try {
+    const current =
+      document.documentElement.getAttribute('data-theme');
+
+    const next = current === 'dark' ? 'light' : 'dark';
+
+    applyTheme(next);
+
+    await saveSettings({
+      theme: next,
+    });
+
+  } catch (error) {
+    console.error('Theme update failed:', error);
+
+    setStatus(
+      `Unable to update theme: ${error.message}`,
+      'error'
+    );
+  }
 });
 
-refreshBtn.addEventListener('click', loadAll);
+/* =========================================================
+   REFRESH BUTTON
+========================================================= */
 
-document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
-  await saveSettings({
-    backendUrl: backendUrlInput.value.trim() || 'http://127.0.0.1:5000',
-    countryCode: countrySelect.value || 'UNKNOWN',
-    vpnMode: chkVpn.checked,
-    protectionEnabled: chkProtection.checked,
-    urlScanningEnabled: chkUrl.checked,
-    blockMaliciousLinks: chkBlock.checked,
-    blockGovernmentRestricted: chkBlockGov ? chkBlockGov.checked : true,
-    blockSuspiciousSites: chkBlockSuspicious ? chkBlockSuspicious.checked : false,
-    blockUnverifiedSites: chkBlockUnverified ? chkBlockUnverified.checked : false,
-    emailScanningConsent: chkEmailConsent.checked,
-    autoInboxScanEnabled: chkAutoInboxScan ? chkAutoInboxScan.checked : true,
-    preOpenProtectionEnabled: chkPreOpenProtection ? chkPreOpenProtection.checked : true,
-    suspiciousEmailWarningsEnabled: chkEmailWarnings ? chkEmailWarnings.checked : true,
-    telemetryEnabled: chkTelemetry.checked,
-  });
-  settingsStatus.textContent = 'Settings saved successfully.';
-  setTimeout(() => { settingsStatus.textContent = ''; }, 3000);
-  loadAll();
+refreshBtn?.addEventListener('click', async () => {
+  refreshBtn.disabled = true;
+
+  try {
+    await loadAll();
+  } finally {
+    refreshBtn.disabled = false;
+  }
 });
 
-if (addCustomDomainBtn) {
-  addCustomDomainBtn.addEventListener('click', async () => {
+/* =========================================================
+   SAVE SETTINGS
+========================================================= */
+
+$('saveSettingsBtn')?.addEventListener(
+  'click',
+  async () => {
+    const saveButton = $('saveSettingsBtn');
+
+    if (saveButton) {
+      saveButton.disabled = true;
+    }
+
+    try {
+      await saveSettings({
+        backendUrl:
+          backendUrlInput?.value.trim() ||
+          'http://127.0.0.1:5000',
+
+        countryCode:
+          countrySelect?.value || 'UNKNOWN',
+
+        vpnMode: Boolean(chkVpn?.checked),
+
+        protectionEnabled:
+          Boolean(chkProtection?.checked),
+
+        urlScanningEnabled:
+          Boolean(chkUrl?.checked),
+
+        blockMaliciousLinks:
+          Boolean(chkBlock?.checked),
+
+        blockGovernmentRestricted:
+          chkBlockGov ? chkBlockGov.checked : true,
+
+        blockSuspiciousSites:
+          chkBlockSuspicious
+            ? chkBlockSuspicious.checked
+            : false,
+
+        blockUnverifiedSites:
+          chkBlockUnverified
+            ? chkBlockUnverified.checked
+            : false,
+
+        emailScanningConsent:
+          Boolean(chkEmailConsent?.checked),
+
+        autoInboxScanEnabled:
+          chkAutoInboxScan
+            ? chkAutoInboxScan.checked
+            : true,
+
+        preOpenProtectionEnabled:
+          chkPreOpenProtection
+            ? chkPreOpenProtection.checked
+            : true,
+
+        suspiciousEmailWarningsEnabled:
+          chkEmailWarnings
+            ? chkEmailWarnings.checked
+            : true,
+
+        telemetryEnabled:
+          Boolean(chkTelemetry?.checked),
+      });
+
+      await synchronizeDnrRules();
+
+      setStatus(
+        'Settings saved and blocking rules synchronized.',
+        'success'
+      );
+
+      await loadAll();
+
+    } catch (error) {
+      console.error('Settings save failed:', error);
+
+      setStatus(
+        `Settings error: ${error.message}`,
+        'error'
+      );
+
+    } finally {
+      if (saveButton) {
+        saveButton.disabled = false;
+      }
+    }
+  }
+);
+
+/* =========================================================
+   ADD CUSTOM BLOCKED DOMAIN
+========================================================= */
+
+addCustomDomainBtn?.addEventListener(
+  'click',
+  async () => {
     const entry = normalizeDomainEntry({
       domain: customDomainInput?.value || '',
-      includeSubdomains: Boolean(chkCustomSubdomains?.checked),
+
+      includeSubdomains: Boolean(
+        chkCustomSubdomains?.checked
+      ),
     });
+
     if (!entry) {
-      settingsStatus.textContent = 'Enter a valid domain name (e.g., hitv.app).';
+      setStatus(
+        'Enter a valid domain name, for example hitv.app.',
+        'error'
+      );
+
       return;
     }
-    const cur = await getSettings();
-    const filtered = (cur.customBlockedDomains || []).filter(
-      (d) => normalizeDomainEntry(d)?.domain !== entry.domain
+
+    addCustomDomainBtn.disabled = true;
+
+    try {
+      const current = await getSettings();
+
+      const existingDomains = (
+        current.customBlockedDomains || []
+      ).filter((item) => {
+        const normalized = normalizeDomainEntry(item);
+
+        return normalized?.domain !== entry.domain;
+      });
+
+      await saveSettings({
+        customBlockedDomains: [
+          ...existingDomains,
+          entry,
+        ],
+      });
+
+      const syncResponse = await synchronizeDnrRules();
+
+      const rules = await requestDnrRules();
+
+      const isActive =
+        Boolean(current.protectionEnabled) &&
+        domainHasActiveRule(entry.domain, rules);
+
+      if (customDomainInput) {
+        customDomainInput.value = '';
+      }
+
+      if (isActive) {
+        setStatus(
+          `Added "${entry.domain}". Its DNR blocking rule is active.`,
+          'success'
+        );
+
+      } else {
+        setStatus(
+          `Saved "${entry.domain}", but no active DNR rule was found. Check protection status and background service logs.`,
+          'error'
+        );
+      }
+
+      console.info(
+        'Custom domain synchronization response:',
+        syncResponse
+      );
+
+      await loadAll();
+
+    } catch (error) {
+      console.error('Custom domain addition failed:', error);
+
+      setStatus(
+        `Failed to add domain: ${error.message}`,
+        'error'
+      );
+
+    } finally {
+      addCustomDomainBtn.disabled = false;
+    }
+  }
+);
+
+/* =========================================================
+   CLEAR AND RE-SYNCHRONIZE DNR RULES
+========================================================= */
+
+const clearRulesBtn = $('clearRulesBtn');
+
+clearRulesBtn?.addEventListener(
+  'click',
+  async () => {
+    clearRulesBtn.disabled = true;
+
+    setStatus(
+      'Clearing and synchronizing dynamic rules...',
+      'info'
     );
-    await saveSettings({ customBlockedDomains: [...filtered, entry] });
-    if (customDomainInput) customDomainInput.value = '';
-    chrome.runtime.sendMessage({ type: 'TF_SYNC_BLOCKING_RULES' }, (syncResp) => {
-      const installed = !chrome.runtime.lastError && syncResp?.data?.activeCustomDomains?.some((a) => a.domain === entry.domain);
-      settingsStatus.textContent = installed
-        ? `Added "${entry.domain}" and verified DNR blocking rule is active.`
-        : `Saved "${entry.domain}", but DNR rule installation failed: ${syncResp?.error || 'unknown error'}`;
-      loadAll();
-    });
-  });
+
+    try {
+      const clearResponse = await sendRuntimeMessage({
+        type: 'TF_CLEAR_DNR_RULES',
+      });
+
+      if (!clearResponse?.ok) {
+        throw new Error(
+          clearResponse?.error ||
+          'Failed to clear dynamic rules.'
+        );
+      }
+
+      const clearedCount = Number(
+        clearResponse.data?.cleared ??
+        clearResponse.data?.clearedCount ??
+        0
+      );
+
+      await synchronizeDnrRules();
+
+      const settings = await getSettings();
+      const rules = await requestDnrRules();
+
+      const activeCustomCount = getActiveCustomRuleCount(
+        rules,
+        settings
+      );
+
+      setStatus(
+        `Cleared ${clearedCount} dynamic rule(s). ` +
+        `Re-synchronized ${activeCustomCount} custom blocklist rule(s).`,
+        'success'
+      );
+
+    } catch (error) {
+      console.error('DNR operation failed:', error);
+
+      setStatus(
+        `DNR operation failed: ${error.message}`,
+        'error'
+      );
+
+    } finally {
+      clearRulesBtn.disabled = false;
+
+      await loadAll();
+    }
+  }
+);
+
+/* =========================================================
+   STORAGE CHANGE LISTENER
+========================================================= */
+
+if (chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener(
+    (changes, areaName) => {
+      if (areaName !== 'local') return;
+
+      if (changes.tf_settings?.newValue) {
+        const settings = changes.tf_settings.newValue;
+
+        if (settings.theme) {
+          applyTheme(settings.theme);
+        }
+
+        if (
+          typeof settings.protectionEnabled === 'boolean' &&
+          chkProtection
+        ) {
+          chkProtection.checked =
+            settings.protectionEnabled;
+        }
+
+        if (
+          typeof settings.emailScanningConsent === 'boolean' &&
+          chkEmailConsent
+        ) {
+          chkEmailConsent.checked =
+            settings.emailScanningConsent;
+        }
+
+        if (
+          typeof settings.autoInboxScanEnabled === 'boolean' &&
+          chkAutoInboxScan
+        ) {
+          chkAutoInboxScan.checked =
+            settings.autoInboxScanEnabled;
+        }
+
+        if (
+          typeof settings.preOpenProtectionEnabled === 'boolean' &&
+          chkPreOpenProtection
+        ) {
+          chkPreOpenProtection.checked =
+            settings.preOpenProtectionEnabled;
+        }
+
+        if (
+          typeof settings.suspiciousEmailWarningsEnabled === 'boolean' &&
+          chkEmailWarnings
+        ) {
+          chkEmailWarnings.checked =
+            settings.suspiciousEmailWarningsEnabled;
+        }
+
+        // Refresh blocklist display when its settings change.
+        if (
+          changes.tf_settings.oldValue?.customBlockedDomains !==
+          settings.customBlockedDomains ||
+          changes.tf_settings.oldValue?.protectionEnabled !==
+          settings.protectionEnabled
+        ) {
+          loadAll();
+        }
+      }
+
+      if (changes.tf_email_stats?.newValue) {
+        const stats = changes.tf_email_stats.newValue;
+
+        setText(
+          'kpiEmailsScanned',
+          stats.emailsScanned || 0
+        );
+
+        setText(
+          'kpiEmailsSuspicious',
+          stats.suspiciousEmailsDetected || 0
+        );
+
+        setText(
+          'kpiEmailsSpam',
+          stats.emailsMovedToSpam || 0
+        );
+
+        setText(
+          'kpiEmailsFailed',
+          stats.emailScanFailures || 0
+        );
+      }
+    }
+  );
 }
 
-document.getElementById('clearRulesBtn').addEventListener('click', () => {
-  chrome.runtime.sendMessage({ type: 'TF_CLEAR_DNR_RULES' }, (resp) => {
-    if (chrome.runtime.lastError) {
-      settingsStatus.textContent = 'Failed to clear rules.';
-      return;
+/* =========================================================
+   CLEAR EXTENSION DATA
+========================================================= */
+
+$('clearDataBtn')?.addEventListener(
+  'click',
+  async () => {
+    const confirmed = window.confirm(
+      'Clear local extension history and cached data?'
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await clearAllExtensionData();
+
+      setStatus(
+        'Local extension data cleared.',
+        'success'
+      );
+
+      await loadAll();
+
+    } catch (error) {
+      console.error('Clear extension data failed:', error);
+
+      setStatus(
+        `Failed to clear extension data: ${error.message}`,
+        'error'
+      );
     }
-    settingsStatus.textContent = resp?.ok ? `Cleared ${resp.data.cleared} dynamic DNR block rule(s).` : 'Failed to clear rules.';
-    loadAll();
-  });
-});
-
-chrome.storage?.onChanged?.addListener?.((changes, areaName) => {
-  if (areaName !== 'local') return;
-  if (changes.tf_settings?.newValue) {
-    const next = changes.tf_settings.newValue;
-    if (next.theme) applyTheme(next.theme);
-    if (typeof next.protectionEnabled === 'boolean') chkProtection.checked = next.protectionEnabled;
-    if (typeof next.emailScanningConsent === 'boolean') chkEmailConsent.checked = next.emailScanningConsent;
-    if (typeof next.autoInboxScanEnabled === 'boolean' && chkAutoInboxScan) chkAutoInboxScan.checked = next.autoInboxScanEnabled;
-    if (typeof next.preOpenProtectionEnabled === 'boolean' && chkPreOpenProtection) chkPreOpenProtection.checked = next.preOpenProtectionEnabled;
-    if (typeof next.suspiciousEmailWarningsEnabled === 'boolean' && chkEmailWarnings) chkEmailWarnings.checked = next.suspiciousEmailWarningsEnabled;
   }
-  if (changes.tf_email_stats?.newValue) {
-    const stats = changes.tf_email_stats.newValue;
-    document.getElementById('kpiEmailsScanned').textContent = String(stats.emailsScanned || 0);
-    document.getElementById('kpiEmailsSuspicious').textContent = String(stats.suspiciousEmailsDetected || 0);
-    document.getElementById('kpiEmailsSpam').textContent = String(stats.emailsMovedToSpam || 0);
-    document.getElementById('kpiEmailsFailed').textContent = String(stats.emailScanFailures || 0);
-  }
-});
+);
 
-document.getElementById('clearDataBtn').addEventListener('click', async () => {
-  await clearAllExtensionData();
-  settingsStatus.textContent = 'Cleared local URL cache and extension history.';
+/* =========================================================
+   INITIALIZATION
+========================================================= */
+
+document.addEventListener('DOMContentLoaded', () => {
   loadAll();
 });
 
-loadAll();
+// Also initialize when this module is loaded after DOM parsing.
+if (document.readyState !== 'loading') {
+  loadAll();
+}
+```

@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 from integration.verification.government_restrictions import check_government_restriction
 from integration.verification.intel_providers import query_all_intel_providers
 from integration.verification.location_service import resolve_jurisdiction
+from integration.verification.trust_registry import get_verified_trust_evidence
 
 _HIGH_RISK_TLDS = {"xyz", "top", "tk", "ml", "ga", "cf", "gq", "vip", "cc", "click", "loan", "work"}
 _MULTI_TENANT_PARENTS = {
@@ -39,6 +40,29 @@ _SUSPICIOUS_STREAMING_OR_APK_RE = re.compile(
     r"(\.apk$|/download[-_]?apk|stream[-_]?free|watch[-_]?free|crack|keygen)",
     re.IGNORECASE,
 )
+
+_USER_LABELS = {
+    "TRUSTED": "LEGITIMATE",
+    "SAFE": "LEGITIMATE",
+    "SUSPICIOUS": "SUSPICIOUS",
+    "MALICIOUS": "NOT LEGITIMATE",
+    "GOVERNMENT_RESTRICTED": "GOVERNMENT RESTRICTED",
+    "UNVERIFIED": "UNVERIFIED",
+}
+
+def _user_label(classification: str) -> str:
+    return _USER_LABELS.get(str(classification or '').upper(), "UNVERIFIED")
+
+def _with_labels(result: Dict[str, Any]) -> Dict[str, Any]:
+    cls = str(result.get("classification", "UNVERIFIED")).upper()
+    result["classification"] = cls
+    result["user_label"] = _user_label(cls)
+    # Final security decision is the enforced outcome; distinct from raw ML prediction.
+    result["final_decision"] = cls
+    result["ml_prediction"] = (result.get("ml_risk") or {}).get("prediction")
+    result["ml_confidence"] = (result.get("ml_risk") or {}).get("confidence")
+    return result
+
 
 
 def _assess_url_structure_and_trust(
@@ -79,9 +103,13 @@ def _assess_url_structure_and_trust(
     has_positive_trust = False
     trust_sources: List[str] = []
     if isinstance(trust_evidence, dict) and trust_evidence.get("verified") is True:
-        scoped_host = str(trust_evidence.get("domain") or "").lower().strip()
-        # Never allow a multi-tenant subdomain or mismatched scope to inherit parent trust
-        if not untrusted_subdomain_on_parent and (not scoped_host or host == scoped_host):
+        scoped_host = str(trust_evidence.get("domain") or "").lower().strip().rstrip('.')
+        # Never allow a multi-tenant subdomain or mismatched scope to inherit parent trust.
+        # Allow exact domain or legitimate subdomain of the explicitly verified domain.
+        scope_ok = False
+        if scoped_host:
+            scope_ok = (host == scoped_host) or host.endswith(f".{scoped_host}")
+        if not untrusted_subdomain_on_parent and scope_ok:
             has_positive_trust = True
             trust_sources = list(trust_evidence.get("sources") or ["verified_trust_registry"])
 
@@ -95,7 +123,7 @@ def _assess_url_structure_and_trust(
     }
 
 
-def verify_website(
+def _verify_website_impl(
     url: str,
     *,
     ml_predictor: Callable[[str], Dict[str, Any]],
@@ -108,6 +136,10 @@ def verify_website(
 ) -> Dict[str, Any]:
     """Evaluate a URL across government restrictions, threat intel, structural signals, trust evidence, and ML risk."""
     now_iso = datetime.now(timezone.utc).isoformat()
+    # Narrow, explicit trust evidence (exact verified domain/subdomain only). Never a bypass:
+    # malicious/conflict/suspicious/ML-risk/outage checks still run before TRUSTED/SAFE is possible.
+    if trust_evidence is None:
+        trust_evidence = get_verified_trust_evidence(url)
     loc = resolve_jurisdiction(user_country=user_country, ip_country=ip_country, vpn_detected=vpn_detected)
     cc = loc["country_code"]
 
@@ -348,7 +380,35 @@ def verify_website(
         }
 
     # 8. Absence of any CLEAN threat-intel verification -> UNVERIFIED (never SAFE merely because no threat was found!)
+    # Narrow exception: explicitly verified trust-registry domain (exact domain/subdomain) with no malicious/conflict/outage,
+    # no suspicious indicators, and low ML risk can be classified TRUSTED/LEGITIMATE. This is NOT a blanket bypass.
     if not clean_hits:
+        if structure["has_positive_trust"]:
+            return {
+                "url": url,
+                "classification": "TRUSTED",
+                "reason": "Verified trusted domain (explicit trust registry) with low ML lexical risk and no malicious/conflicting threat-intel signals.",
+                "evidence_sources": [model_version, *structure["trust_sources"]],
+                "source_timestamps": {**source_timestamps, model_version: now_iso},
+                "applicable_jurisdiction": loc,
+                "model_version": model_version,
+                "threat_intel_status": ti_status,
+                "restriction_details": None,
+                "expires_at": None,
+                "trust_assessment": {
+                    "level": "TRUSTED",
+                    "verified_trust": True,
+                    "https": structure["https"],
+                    "sources": structure["trust_sources"],
+                    "note": "Explicit verified trust evidence; no malicious/conflicting intel; low ML risk.",
+                },
+                "ml_risk": {
+                    "prediction": ml_pred,
+                    "risk_score": ml_risk,
+                    "confidence": ml_res.get("confidence"),
+                    "reasons": ml_res.get("reasons", []),
+                },
+            }
         return {
             "url": url,
             "classification": "UNVERIFIED",
@@ -430,3 +490,7 @@ def verify_website(
             "reasons": ml_res.get("reasons", []),
         },
     }
+
+
+def verify_website(*args, **kwargs):
+    return _with_labels(_verify_website_impl(*args, **kwargs))

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertCircle, ClipboardPaste, Globe, Loader2, RotateCcw, Search } from 'lucide-react';
 import ExplainableAIPanel from '../components/ExplainableAIPanel';
+import ScanPipelineVisualizer from '../components/ScanPipelineVisualizer';
 import ScanResultCard from '../components/ScanResultCard';
 import { useScanHistory } from '../context/ScanHistoryContext';
 import { useToast } from '../context/ToastContext';
@@ -15,6 +16,23 @@ export default function UrlDetectionPage() {
   const [scannedAt, setScannedAt] = useState(null);
   const { recordScan } = useScanHistory();
   const { addToast } = useToast();
+
+  const parsedPreview = useMemo(() => {
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+    try {
+      const normalized = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) ? trimmed : `http://${trimmed}`;
+      const u = new URL(normalized);
+      const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(u.hostname);
+      return {
+        scheme: u.protocol.replace(':', '').toUpperCase(),
+        host: u.hostname,
+        isIp,
+      };
+    } catch {
+      return null;
+    }
+  }, [url]);
 
   const handlePaste = async () => {
     try {
@@ -72,49 +90,73 @@ export default function UrlDetectionPage() {
   };
 
   return (
-    <div>
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        <div className="card">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="page-header-row">
+        <div>
+          <h1 className="page-heading">
+            <Globe size={18} color="var(--accent-text)" />
+            URL Phishing Detection
+          </h1>
+          <p className="page-subheading">
+            Offline lexical inspection across 37 URL structure, entropy, and phishing keyword signals.
+          </p>
+        </div>
+        <span className="badge badge-muted mono-text">POST /api/url/scan</span>
+      </div>
+
+      <div className="card">
         <div className="card-title">
-          <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <Globe size={18} color="var(--accent-primary)" />
-            Offline Lexical URL Phishing Scanner
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Globe size={15} color="var(--accent-text)" />
+            Target URL Scanner
           </span>
-          <span className="badge badge-info">POST /api/url/scan</span>
+          <span className="badge badge-muted mono-text">url_v2_lr</span>
         </div>
 
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 18 }}>
-          Analyzes URL lexical structure, entropy, subdomain depth, and phishing token patterns completely offline without visiting the target site.
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.55 }}>
+          Evaluates URL lexical structure completely offline without fetching, crawling, or resolving DNS for the submitted target.
         </p>
 
         <form onSubmit={handleSubmit}>
           <label className="label" htmlFor="url-input">
             Target URL
           </label>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <input
-              id="url-input"
-              className="input mono"
-              style={{ flex: 1, minWidth: 240 }}
-              type="text"
-              placeholder="https://example.com/login"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-            />
-            <button type="button" className="btn btn-ghost" onClick={handlePaste} title="Paste from clipboard">
-              <ClipboardPaste size={15} /> Paste
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={handleClear} title="Clear input and result">
-              <RotateCcw size={15} /> Clear
-            </button>
+          <input
+            id="url-input"
+            className="input mono"
+            type="text"
+            placeholder="https://example.com/login"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+
+          {parsedPreview && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+              <span className={`badge ${parsedPreview.scheme === 'HTTPS' ? 'badge-safe' : 'badge-warn'} mono-text`}>
+                {parsedPreview.scheme}
+              </span>
+              <span className="badge badge-info mono-text">Host: {parsedPreview.host}</span>
+              {parsedPreview.isIp && <span className="badge badge-danger mono-text">Raw IP Host</span>}
+            </div>
+          )}
+
+          <div className="tf-scanner-actions">
+            <div className="tf-btn-group">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handlePaste} title="Paste from clipboard">
+                <ClipboardPaste size={14} /> Paste
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleClear} title="Clear input and result">
+                <RotateCcw size={14} /> Clear
+              </button>
+            </div>
             <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? <Loader2 size={16} className="spin" /> : <Search size={16} />}
+              {loading ? <Loader2 size={15} className="spin" /> : <Search size={15} />}
               {loading ? 'Scanning...' : 'Scan URL'}
             </button>
           </div>
         </form>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border-color)' }}>
           <span style={{ fontSize: 12, color: 'var(--text-muted)', alignSelf: 'center' }}>Examples:</span>
           <button
             type="button"
@@ -133,20 +175,29 @@ export default function UrlDetectionPage() {
         </div>
 
         {error && (
-          <div className="alert-error" style={{ marginTop: 16 }}>
-            <AlertCircle size={16} />
+          <div className="alert-error" style={{ marginTop: 14 }}>
+            <AlertCircle size={15} />
             <span>{error}</span>
           </div>
         )}
       </div>
 
-      <ScanResultCard
-        result={result}
-        timestamp={scannedAt}
-        noMarginTop
-        emptyMessage="Enter a URL on the left and click Scan URL to view risk score, classification, and detection reasons."
-      />
-      </div>
+      {loading ? (
+        <ScanPipelineVisualizer
+          mode="url"
+          targetPreview={url.trim()}
+          endpoint="/api/url/scan"
+        />
+      ) : (
+        (result || error) && (
+          <ScanResultCard
+            result={result}
+            error={error}
+            timestamp={scannedAt}
+            noMarginTop
+          />
+        )
+      )}
 
       <ExplainableAIPanel explanation={explanation} />
     </div>

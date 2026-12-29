@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, FileSpreadsheet, Loader2, Network, Play, RotateCcw, Upload, Wand2 } from 'lucide-react';
 import ExplainableAIPanel from '../components/ExplainableAIPanel';
+import ScanPipelineVisualizer from '../components/ScanPipelineVisualizer';
 import ScanResultCard from '../components/ScanResultCard';
 import { isThreatPrediction, useScanHistory } from '../context/ScanHistoryContext';
 import { useToast } from '../context/ToastContext';
@@ -150,15 +151,27 @@ export default function NetworkDetectionPage() {
   };
 
   return (
-    <div>
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        <div className="card">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="page-header-row">
+        <div>
+          <h1 className="page-heading">
+            <Network size={18} color="var(--accent-text)" />
+            Network Intrusion Detection
+          </h1>
+          <p className="page-subheading">
+            32-feature CIC-IDS2017 traffic analyzer supporting single JSON flows and batch CSV uploads.
+          </p>
+        </div>
+        <span className="badge badge-muted mono-text">POST /api/network/scan</span>
+      </div>
+
+      <div className="card">
         <div className="card-title">
-          <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <Network size={18} color="var(--accent-primary)" />
-            Network Intrusion Detection Scanner
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Network size={15} color="var(--accent-text)" />
+            Network Flow &amp; CSV Analyzer
           </span>
-          <span className="badge badge-info">POST /api/network/scan</span>
+          <span className="badge badge-muted mono-text">network_xgb_v1</span>
         </div>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
@@ -236,9 +249,9 @@ export default function NetworkDetectionPage() {
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: '30px 16px',
-                  borderRadius: 12,
-                  border: `1.5px dashed ${dragOver ? 'var(--accent-primary)' : 'var(--border-color)'}`,
+                  padding: '28px 16px',
+                  borderRadius: 3,
+                  border: `1px dashed ${dragOver ? 'var(--accent-primary)' : 'var(--border-strong)'}`,
                   background: dragOver ? 'color-mix(in srgb, var(--accent-primary) 8%, transparent)' : 'var(--bg-subtle)',
                   cursor: 'pointer',
                   gap: 8,
@@ -265,7 +278,7 @@ export default function NetworkDetectionPage() {
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>
                     Uploading CSV: {uploadPct}%
                   </div>
-                  <div style={{ height: 6, borderRadius: 999, background: 'var(--bg-subtle)', overflow: 'hidden' }}>
+                  <div style={{ height: 5, borderRadius: 2, background: 'var(--bg-subtle)', overflow: 'hidden' }}>
                     <div style={{ width: `${uploadPct}%`, height: '100%', background: 'var(--accent-primary)' }} />
                   </div>
                 </div>
@@ -285,20 +298,30 @@ export default function NetworkDetectionPage() {
         </form>
 
         {error && (
-          <div className="alert-error" style={{ marginTop: 16 }}>
-            <AlertCircle size={16} />
+          <div className="alert-error" style={{ marginTop: 14 }}>
+            <AlertCircle size={15} />
             <span>{error}</span>
           </div>
         )}
       </div>
 
-      <ScanResultCard
-        result={result}
-        timestamp={scannedAt}
-        noMarginTop
-        emptyMessage="Provide a 32-feature network flow JSON or CSV on the left and click Scan Network to view intrusion analysis."
-      />
-      </div>
+      {loading ? (
+        <ScanPipelineVisualizer
+          mode="network"
+          targetPreview={mode === 'csv' && csvFile ? csvFile.name : 'CIC-IDS2017 Flow JSON'}
+          uploadPct={uploadPct}
+          endpoint={mode === 'csv' ? '/api/network/scan-csv' : '/api/network/scan'}
+        />
+      ) : (
+        (result || error) && (
+          <ScanResultCard
+            result={result}
+            error={error}
+            timestamp={scannedAt}
+            noMarginTop
+          />
+        )
+      )}
 
       <ExplainableAIPanel explanation={explanation} />
 

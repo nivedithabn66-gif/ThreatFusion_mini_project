@@ -1,29 +1,31 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark" data-surface="dfx-black">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ThreatFusion AI — Enterprise Cybersecurity Threat Detection</title>
+    <title>ThreatFusion AI — Enterprise Cybersecurity Platform</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <script>
       (function () {
         try {
-          var saved = JSON.parse(localStorage.getItem('threatfusion_theme_v1') || '{}');
-          var mode = saved.mode === 'dark' ? 'dark' : 'light';
+          var saved = JSON.parse(localStorage.getItem('threatfusion_theme_v3') || '{}');
+          var mode = saved.mode === 'light' ? 'light' : 'dark';
           var root = document.documentElement;
           root.setAttribute('data-theme', mode);
+          root.setAttribute('data-surface', saved.surfacePreset || (mode === 'dark' ? 'dfx-black' : 'ivory-paper'));
           root.setAttribute('data-contrast', saved.contrast || 'standard');
-          root.setAttribute('data-card', saved.cardStyle || 'glass');
+          root.setAttribute('data-card', saved.cardStyle || 'solid');
           root.setAttribute('data-border', saved.borderIntensity || 'subtle');
           if (saved.primaryAccent) root.style.setProperty('--accent-primary', saved.primaryAccent);
           if (saved.secondaryAccent) root.style.setProperty('--accent-secondary', saved.secondaryAccent);
         } catch (e) {
-          document.documentElement.setAttribute('data-theme', 'light');
+          document.documentElement.setAttribute('data-theme', 'dark');
         }
       })();
     </script>

@@ -53,12 +53,12 @@ export default function CopilotWidget() {
     <div
       style={{
         position: 'fixed',
-        left: 22,
-        bottom: 22,
-        zIndex: 90,
+        right: 18,
+        bottom: 18,
+        zIndex: 85,
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'flex-start',
+        alignItems: 'flex-end',
         gap: 12,
       }}
     >
@@ -67,51 +67,59 @@ export default function CopilotWidget() {
           className="card"
           style={{
             width: 'min(390px, calc(100vw - 32px))',
-            height: 500,
+            height: 490,
             padding: 0,
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
             background: 'var(--bg-card-solid)',
-            boxShadow: '0 18px 48px rgba(15, 23, 42, 0.28)',
+            borderColor: 'var(--border-strong)',
+            boxShadow: 'var(--shadow-elevated)',
           }}
         >
           {/* Header */}
           <div
             style={{
-              padding: '12px 16px',
-              background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))',
-              color: '#ffffff',
+              padding: '12px 14px',
+              background: 'var(--bg-subtle)',
+              borderBottom: '1px solid var(--border-color)',
+              color: 'var(--text-primary)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-              <Bot size={19} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 2,
+                  border: '1px solid var(--border-strong)',
+                  background: 'var(--bg-card-solid)',
+                  color: 'var(--accent-text)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Bot size={15} />
+              </span>
               <div>
-                <div style={{ fontSize: 13.5, fontWeight: 700 }}>AI Security Copilot</div>
-                <div style={{ fontSize: 11, opacity: 0.88 }}>Grounded SOC Assistant</div>
+                <div style={{ fontSize: 13, fontWeight: 700, fontFamily: 'var(--font-display)', letterSpacing: '0.03em', textTransform: 'uppercase' }}>
+                  AI Security Copilot
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Grounded SOC Assistant</div>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close Copilot"
-              style={{
-                background: 'rgba(255,255,255,0.16)',
-                border: 'none',
-                color: '#ffffff',
-                borderRadius: 8,
-                width: 28,
-                height: 28,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-              }}
+              className="tf-icon-btn"
+              style={{ width: 28, height: 28 }}
             >
-              <X size={15} />
+              <X size={14} />
             </button>
           </div>
 
@@ -157,7 +165,7 @@ export default function CopilotWidget() {
                 key={idx}
                 style={{
                   padding: '10px 12px',
-                  borderRadius: 10,
+                  borderRadius: 3,
                   border: '1px solid var(--border-color)',
                   background: msg.role === 'user' ? 'var(--bg-subtle)' : 'var(--bg-primary)',
                   alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
@@ -232,12 +240,15 @@ export default function CopilotWidget() {
         onClick={() => setOpen((v) => !v)}
         className="btn btn-primary"
         style={{
-          borderRadius: 999,
-          padding: '12px 18px',
-          boxShadow: '0 10px 28px color-mix(in srgb, var(--accent-primary) 42%, transparent)',
+          borderRadius: 3,
+          padding: '9px 14px',
+          fontSize: 12,
+          letterSpacing: '0.04em',
+          textTransform: 'uppercase',
+          boxShadow: 'var(--shadow-elevated)',
         }}
       >
-        {open ? <X size={18} /> : <MessageSquare size={18} />}
+        {open ? <X size={15} /> : <MessageSquare size={15} />}
         <span>{open ? 'Close Copilot' : 'AI Copilot'}</span>
       </button>
     </div>

@@ -20,7 +20,10 @@ def soc_client(tmp_path, monkeypatch):
     """Create an isolated SQLite DB per test run and return unified test client."""
     db_file = tmp_path / "test_threatfusion.db"
     monkeypatch.setenv("THREATFUSION_DB_PATH", str(db_file))
-    # Ensure no external LLM key is used during fallback test
+    # Ensure deterministic tests independent of developer machine LLM configuration.
+    # Fallback-behavior tests must not use a real Gemini/OpenAI key from the environment.
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("THREATFUSION_LLM_API_KEY", raising=False)
 

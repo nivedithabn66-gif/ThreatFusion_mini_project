@@ -42,33 +42,37 @@ function renderTabPrediction(data) {
     reasonsBox.textContent = (data.reasons || ['Backend unreachable; site not scanned.']).slice(0, 2).join(' · ');
     return;
   }
-  const label = data.classification || data.decision || data.prediction || 'NOT SCANNED';
-  predictionEl.textContent = label;
+  const rawCls = data.classification || data.decision || data.prediction || 'NOT SCANNED';
+  const cls = String(rawCls).toUpperCase();
+  const userLabel = (cls === 'SAFE' || cls === 'TRUSTED' || cls === 'BENIGN' || cls === 'LEGITIMATE') ? 'LEGITIMATE'
+    : (cls === 'MALICIOUS' || cls === 'PHISHING') ? 'NOT LEGITIMATE'
+    : (cls === 'GOVERNMENT_RESTRICTED') ? 'GOVERNMENT RESTRICTED'
+    : (cls === 'SUSPICIOUS') ? 'SUSPICIOUS'
+    : (cls === 'UNVERIFIED' || cls === 'UNCERTAIN') ? 'UNVERIFIED'
+    : rawCls;
+  predictionEl.textContent = userLabel;
   riskEl.textContent = data.risk_score !== null && data.risk_score !== undefined ? `${Number(data.risk_score).toFixed(1)}/100` : '--';
 
-  const isThreat = label === 'MALICIOUS' || label === 'GOVERNMENT_RESTRICTED' || label === 'PHISHING';
-  const isSafe = label === 'TRUSTED' || label === 'SAFE' || label === 'LEGITIMATE' || label === 'BENIGN';
-  predictionEl.style.color = isThreat
-    ? 'var(--danger)'
-    : isSafe
-    ? 'var(--safe)'
-    : 'var(--warn)';
+  const isThreat = cls === 'MALICIOUS' || cls === 'GOVERNMENT_RESTRICTED' || cls === 'PHISHING';
+  const isSafe = cls === 'TRUSTED' || cls === 'SAFE' || cls === 'LEGITIMATE' || cls === 'BENIGN';
+  predictionEl.style.color = isThreat ? 'var(--danger)' : isSafe ? 'var(--safe)' : 'var(--warn)';
 
   const reasons = Array.isArray(data.reasons) ? data.reasons : [];
-  if (label === 'SUSPICIOUS') {
-    reasonsBox.textContent =
-      `Suspicious indicators detected (proceed with caution). ${reasons.slice(0, 2).join(' · ')}`.trim();
-  } else if (label === 'UNVERIFIED' || label === 'UNCERTAIN') {
-    reasonsBox.textContent =
-      `Unverified (not auto-blocked). ${reasons.slice(0, 2).join(' · ')}`.trim();
-  } else if (label === 'SAFE') {
-    reasonsBox.textContent =
-      reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'No significant threat detected (trust not independently verified).';
-  } else if (label === 'TRUSTED') {
-    reasonsBox.textContent =
-      reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'Verified trusted website.';
+  const reasonText = reasons.slice(0, 2).join(' | ');
+  const ml = data.ml_risk?.prediction || data.ml_prediction || '';
+  const mlNote = ml ? ` (ML: ${ml})` : '';
+  if (cls === 'MALICIOUS' || cls === 'PHISHING') {
+    reasonsBox.textContent = `NOT LEGITIMATE (confirmed malicious). ${reasonText}${mlNote}`.trim();
+  } else if (cls === 'SUSPICIOUS') {
+    reasonsBox.textContent = `SUSPICIOUS (caution). ${reasonText}${mlNote}`.trim();
+  } else if (cls === 'UNVERIFIED' || cls === 'UNCERTAIN') {
+    reasonsBox.textContent = `UNVERIFIED (insufficient evidence, not auto-blocked). ${reasonText}${mlNote}`.trim();
+  } else if (cls === 'GOVERNMENT_RESTRICTED') {
+    reasonsBox.textContent = `GOVERNMENT RESTRICTED. ${reasonText}`.trim();
+  } else if (cls === 'TRUSTED' || cls === 'SAFE' || cls === 'LEGITIMATE' || cls === 'BENIGN') {
+    reasonsBox.textContent = `LEGITIMATE. ${reasonText || 'No malicious indicators confirmed.'}${mlNote}`.trim();
   } else {
-    reasonsBox.textContent = reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'No suspicious indicators detected.';
+    reasonsBox.textContent = reasonText || 'No suspicious indicators detected.';
   }
 }
 

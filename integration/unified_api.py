@@ -193,6 +193,52 @@ def create_unified_app() -> Flask:
             payload = response.get_json(silent=True)
             if isinstance(payload, dict):
                 adapted = adapt_scan_response(payload, mod_name)
+
+                # URL scan: expose consistent user-facing classification while preserving raw ML output.
+                if mod_name == "url" and request.is_json:
+                    req_json = request.get_json(silent=True) or {}
+                    raw_url = req_json.get("url", "")
+                    if isinstance(raw_url, str) and raw_url.strip() and "results" not in adapted:
+                        predictor = _MODULE_PREDICTORS.get("url")
+                        if predictor:
+                            try:
+                                from integration.verification.decision_engine import verify_website
+                                v = verify_website(
+                                    raw_url,
+                                    ml_predictor=predictor,
+                                    user_country=req_json.get("country_code"),
+                                    ip_country=req_json.get("ip_country"),
+                                    vpn_detected=bool(req_json.get("vpn_detected", False)),
+                                )
+                                ml_pred = adapted.get("prediction")
+                                ml_conf = adapted.get("confidence")
+                                ml_reasons = adapted.get("reasons", [])
+                                adapted["ml_prediction"] = ml_pred
+                                adapted["ml_confidence"] = ml_conf
+                                adapted["ml_reasons"] = ml_reasons
+                                adapted["classification"] = v.get("classification")
+                                adapted["user_label"] = v.get("user_label")
+                                adapted["final_decision"] = v.get("final_decision")
+                                # Keep legacy `prediction` as ML prediction for backward compatibility.
+                                # User-facing label is exposed as user_label/classification/final_decision.
+                                adapted["prediction"] = ml_pred
+                                adapted["verification_reason"] = v.get("reason")
+                                adapted["verification_evidence_sources"] = v.get("evidence_sources", [])
+                                adapted["threat_intel_status"] = v.get("threat_intel_status")
+                                adapted["trust_assessment"] = v.get("trust_assessment")
+                                adapted["restriction_details"] = v.get("restriction_details")
+                                adapted["applicable_jurisdiction"] = v.get("applicable_jurisdiction")
+                                adapted["reasons"] = [v.get("reason")] + [r for r in ml_reasons if r]
+                            except Exception:
+                                # Fallback: map raw ML prediction to user-facing label without fabricating verification.
+                                ml = str(adapted.get("prediction", "")).upper()
+                                mapped = "LEGITIMATE" if ml == "BENIGN" else ("NOT LEGITIMATE" if ml == "PHISHING" else ("SUSPICIOUS" if ml == "UNCERTAIN" else "UNVERIFIED"))
+                                adapted.setdefault("ml_prediction", adapted.get("prediction"))
+                                adapted.setdefault("ml_confidence", adapted.get("confidence"))
+                                adapted["classification"] = "UNVERIFIED" if mapped == "UNVERIFIED" else ("SUSPICIOUS" if mapped == "SUSPICIOUS" else ("MALICIOUS" if mapped == "NOT LEGITIMATE" else "SAFE"))
+                                adapted["user_label"] = mapped
+                                adapted["final_decision"] = adapted["classification"]
+                                adapted["prediction"] = mapped
                 response.set_data(json.dumps(adapted))
                 response.mimetype = "application/json"
 

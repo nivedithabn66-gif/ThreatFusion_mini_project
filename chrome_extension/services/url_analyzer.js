@@ -15,6 +15,26 @@ const VALID_CLASSIFICATIONS = new Set([
   'GOVERNMENT_RESTRICTED',
   'UNVERIFIED',
 ]);
+
+export function normalizeClassificationLabel(raw) {
+  const c = String(raw || '').trim().toUpperCase().replace(/[\s\-]+/g, '_');
+  if (!c) return 'UNVERIFIED';
+  if (c === 'LEGITIMATE' || c === 'BENIGN') return 'SAFE';
+  if (c === 'NOT_LEGITIMATE' || c === 'PHISHING' || c === 'CONFIRMED_PHISHING') return 'MALICIOUS';
+  if (c === 'GOVERNMENT_RESTRICTED' || c === 'RESTRICTED') return 'GOVERNMENT_RESTRICTED';
+  if (c === 'TRUSTED' || c === 'SAFE' || c === 'SUSPICIOUS' || c === 'MALICIOUS' || c === 'UNVERIFIED') return c;
+  if (c === 'UNCERTAIN') return 'SUSPICIOUS';
+  return 'UNVERIFIED';
+}
+
+export function classificationToUserLabel(classification) {
+  const c = normalizeClassificationLabel(classification);
+  if (c === 'TRUSTED' || c === 'SAFE') return 'LEGITIMATE';
+  if (c === 'MALICIOUS') return 'NOT LEGITIMATE';
+  if (c === 'GOVERNMENT_RESTRICTED') return 'GOVERNMENT RESTRICTED';
+  if (c === 'SUSPICIOUS') return 'SUSPICIOUS';
+  return 'UNVERIFIED';
+}
 const UNSUPPORTED_PROTOCOLS = ['chrome:', 'chrome-extension:', 'edge:', 'about:', 'file:', 'javascript:', 'data:', 'blob:'];
 
 export function isScannableUrl(rawUrl) {

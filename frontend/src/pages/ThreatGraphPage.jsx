@@ -8,17 +8,20 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { AlertCircle, RefreshCw, Share2 } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import { fetchThreatGraph } from '../services/api';
 
 const NODE_COLORS = {
-  incident: { bg: '#ef4444', border: '#b91c1c', text: '#ffffff' },
-  email: { bg: '#6366f1', border: '#4338ca', text: '#ffffff' },
-  url: { bg: '#0ea5e9', border: '#0369a1', text: '#ffffff' },
-  network: { bg: '#8b5cf6', border: '#6d28d9', text: '#ffffff' },
-  indicator: { bg: '#f59e0b', border: '#b45309', text: '#111827' },
+  incident: { bg: '#b91c1c', border: '#ef4444', text: '#ffffff' },
+  email: { bg: '#1e293b', border: '#94a3b8', text: '#f8fafc' },
+  url: { bg: '#0d7a3e', border: '#22ff66', text: '#ffffff' },
+  network: { bg: '#0f766e', border: '#10b981', text: '#ffffff' },
+  indicator: { bg: '#b45309', border: '#f59e0b', text: '#ffffff' },
 };
 
 export default function ThreatGraphPage() {
+  const { theme } = useTheme();
+  const isDark = theme.mode === 'dark';
   const [graphData, setGraphData] = useState({ nodes: [], edges: [], timeline: [] });
   const [moduleFilter, setModuleFilter] = useState('all');
   const [severityFilter, setSeverityFilter] = useState('all');
@@ -57,13 +60,13 @@ export default function ThreatGraphPage() {
         style: {
           background: palette.bg,
           color: palette.text,
-          border: `2px solid ${palette.border}`,
-          borderRadius: '10px',
+          border: `1.5px solid ${palette.border}`,
+          borderRadius: '3px',
           padding: '8px 12px',
           fontSize: '12px',
           fontWeight: 600,
           width: 215,
-          boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
+          boxShadow: 'var(--shadow-card)',
         },
       };
     });
@@ -78,22 +81,23 @@ export default function ThreatGraphPage() {
       animated: e.relationship === 'CONFIRMED_MATCH',
       markerEnd: { type: MarkerType.ArrowClosed },
       style: {
-        stroke: e.relationship === 'CONFIRMED_MATCH' ? '#ef4444' : '#64748b',
+        stroke: e.relationship === 'CONFIRMED_MATCH' ? '#ef4444' : isDark ? '#94a3b8' : '#475569',
         strokeWidth: 2,
       },
-      labelStyle: { fontSize: 10, fill: '#64748b' },
+      labelStyle: { fontSize: 10, fill: isDark ? '#cbd5e1' : '#334155', fontWeight: 600 },
+      labelBgStyle: { fill: isDark ? '#0b0d11' : '#ffffff', fillOpacity: 0.9 },
     }));
-  }, [graphData.edges]);
+  }, [graphData.edges, isDark]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div className="page-header-row">
         <div>
-          <h2 style={{ fontSize: 20, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Share2 size={20} color="var(--accent-primary)" />
+          <h1 className="page-heading">
+            <Share2 size={18} color="var(--accent-text)" />
             Interactive Threat Relationship Graph
-          </h2>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
+          </h1>
+          <p className="page-subheading">
             Visualizes evidence-backed connections between incidents, detection events, and shared indicators.
           </p>
         </div>
@@ -138,7 +142,23 @@ export default function ThreatGraphPage() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2.6fr) minmax(260px, 1fr)', gap: 16 }}>
+      <div className="card" style={{ padding: '10px 16px', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className="kpi-label">Node Legend:</span>
+        {[
+          { label: 'Incident', color: NODE_COLORS.incident.border },
+          { label: 'Email', color: NODE_COLORS.email.border },
+          { label: 'URL', color: NODE_COLORS.url.border },
+          { label: 'Network', color: NODE_COLORS.network.border },
+          { label: 'Indicator', color: NODE_COLORS.indicator.border },
+        ].map((item) => (
+          <span key={item.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
+            <span style={{ width: 9, height: 9, borderRadius: 2, background: item.color }} />
+            <span>{item.label}</span>
+          </span>
+        ))}
+      </div>
+
+      <div className="graph-grid">
         <div className="card" style={{ padding: 0, height: 540, overflow: 'hidden' }}>
           {flowNodes.length === 0 ? (
             <div
@@ -162,9 +182,16 @@ export default function ThreatGraphPage() {
               fitView
               onNodeClick={(_, node) => setSelectedNode(node.data?.raw || null)}
             >
-              <Background gap={18} size={1} />
+              <Background
+                gap={20}
+                size={1}
+                color={isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(15, 23, 42, 0.14)'}
+              />
               <Controls />
-              <MiniMap />
+              <MiniMap
+                maskColor={isDark ? 'rgba(5, 6, 8, 0.78)' : 'rgba(245, 244, 240, 0.78)'}
+                style={{ backgroundColor: isDark ? '#0b0d11' : '#ffffff', border: '1px solid var(--border-color)' }}
+              />
             </ReactFlow>
           )}
         </div>
@@ -195,7 +222,7 @@ export default function ThreatGraphPage() {
                     className="mono-text"
                     style={{
                       padding: 10,
-                      borderRadius: 8,
+                      borderRadius: 3,
                       background: 'var(--bg-subtle)',
                       border: '1px solid var(--border-color)',
                       overflowX: 'auto',
@@ -220,7 +247,7 @@ export default function ThreatGraphPage() {
                     key={idx}
                     style={{
                       padding: '8px 10px',
-                      borderRadius: 8,
+                      borderRadius: 3,
                       background: 'var(--bg-subtle)',
                       border: '1px solid var(--border-color)',
                       fontSize: 12,

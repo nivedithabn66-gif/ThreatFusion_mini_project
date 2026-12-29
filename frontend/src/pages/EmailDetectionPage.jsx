@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { AlertCircle, Loader2, Lock, Mail, RotateCcw, Send } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertCircle, Link2, Loader2, Lock, Mail, RotateCcw, Send } from 'lucide-react';
 import ExplainableAIPanel from '../components/ExplainableAIPanel';
+import ScanPipelineVisualizer from '../components/ScanPipelineVisualizer';
 import ScanResultCard from '../components/ScanResultCard';
 import { useScanHistory } from '../context/ScanHistoryContext';
 import { useToast } from '../context/ToastContext';
@@ -16,6 +17,12 @@ export default function EmailDetectionPage() {
   const [scannedAt, setScannedAt] = useState(null);
   const { recordScan } = useScanHistory();
   const { addToast } = useToast();
+
+  // Client-side factual link extraction preview from user input (never fabricates ML verdict)
+  const extractedLinks = useMemo(() => {
+    const matches = `${subject}\n${body}`.match(/https?:\/\/[^\s<>"')]+/gi) || [];
+    return [...new Set(matches)];
+  }, [subject, body]);
 
   const handleClear = () => {
     setSubject('');
@@ -58,15 +65,27 @@ export default function EmailDetectionPage() {
   };
 
   return (
-    <div>
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        <div className="card">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="page-header-row">
+        <div>
+          <h1 className="page-heading">
+            <Mail size={18} color="var(--accent-text)" />
+            Email Phishing Detection
+          </h1>
+          <p className="page-subheading">
+            TF-IDF + Logistic Regression classification with local embedded URL discovery.
+          </p>
+        </div>
+        <span className="badge badge-muted mono-text">POST /api/email/scan</span>
+      </div>
+
+      <div className="card">
         <div className="card-title">
-          <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <Mail size={18} color="var(--accent-secondary)" />
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Mail size={15} color="var(--accent-text)" />
             Phishing Email Content Analyzer
           </span>
-          <span className="badge badge-violet">POST /api/email/scan</span>
+          <span className="badge badge-muted mono-text">email_tfidf_lr_v1</span>
         </div>
 
         <div className="alert-info" style={{ marginBottom: 16 }}>
@@ -139,21 +158,42 @@ export default function EmailDetectionPage() {
           </div>
         </form>
 
+        {extractedLinks.length > 0 && (
+          <div className="alert-info" style={{ marginTop: 14, justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+              <Link2 size={14} color="var(--accent-text)" />
+              <strong>Extracted Input Links ({extractedLinks.length}):</strong>{' '}
+              <span className="mono-text">{extractedLinks[0]}{extractedLinks.length > 1 ? ` (+${extractedLinks.length - 1})` : ''}</span>
+            </span>
+            <span className="badge badge-muted">Parsed locally</span>
+          </div>
+        )}
+
         {error && (
-          <div className="alert-error" style={{ marginTop: 16 }}>
-            <AlertCircle size={16} />
+          <div className="alert-error" style={{ marginTop: 14 }}>
+            <AlertCircle size={15} />
             <span>{error}</span>
           </div>
         )}
       </div>
 
-      <ScanResultCard
-        result={result}
-        timestamp={scannedAt}
-        noMarginTop
-        emptyMessage="Paste an email subject or body on the left and click Scan Email to view phishing classification and reasons."
-      />
-      </div>
+      {loading ? (
+        <ScanPipelineVisualizer
+          mode="email"
+          targetPreview={subject.trim() || body.trim().slice(0, 140)}
+          extractedLinks={extractedLinks}
+          endpoint="/api/email/scan"
+        />
+      ) : (
+        (result || error) && (
+          <ScanResultCard
+            result={result}
+            error={error}
+            timestamp={scannedAt}
+            noMarginTop
+          />
+        )
+      )}
 
       <ExplainableAIPanel explanation={explanation} />
     </div>

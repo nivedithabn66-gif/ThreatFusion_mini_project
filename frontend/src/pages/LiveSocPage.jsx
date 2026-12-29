@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { io } from 'socket.io-client';
 import { AlertCircle, Radio, RefreshCw, ShieldAlert } from 'lucide-react';
 import { fetchIntelligenceOverview, fetchMonitoringFeed } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 function deriveSeverity(evt) {
   if (evt.severity) return evt.severity;
@@ -20,6 +21,7 @@ const SEVERITY_BADGE = {
 };
 
 export default function LiveSocPage() {
+  const { authenticated, authRequired } = useAuth();
   const [events, setEvents] = useState([]);
   const [overview, setOverview] = useState(null);
   const [moduleFilter, setModuleFilter] = useState('all');
@@ -47,16 +49,26 @@ export default function LiveSocPage() {
 
   useEffect(() => {
     loadFeed();
-  }, [loadFeed]);
+  }, [loadFeed, authenticated]);
 
   useEffect(() => {
+    if (authRequired && !authenticated) {
+      setConnected(false);
+      return undefined;
+    }
+
     const socket = io('/', {
       path: '/socket.io',
       transports: ['websocket', 'polling'],
+      withCredentials: true,
     });
 
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
+    socket.on('connect_error', (err) => {
+      setConnected(false);
+      setError(err?.message ? `Live SOC stream connection error: ${err.message}` : 'Live SOC WebSocket authentication failed.');
+    });
 
     socket.on('soc:new_scan', (payload) => {
       if (!payload) return;
@@ -73,7 +85,7 @@ export default function LiveSocPage() {
     return () => {
       socket.disconnect();
     };
-  }, [moduleFilter, severityFilter, loadFeed]);
+  }, [moduleFilter, severityFilter, loadFeed, authRequired, authenticated]);
 
   const threatCount = useMemo(
     () =>
@@ -84,13 +96,13 @@ export default function LiveSocPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div className="page-header-row">
         <div>
-          <h2 style={{ fontSize: 20, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Radio size={20} color="var(--accent-primary)" />
+          <h1 className="page-heading">
+            <Radio size={18} color="var(--accent-text)" />
             Real-Time SOC Monitoring
-          </h2>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
+          </h1>
+          <p className="page-subheading">
             Live WebSocket telemetry stream for incoming URL, Email, and Network scans.
           </p>
         </div>
@@ -142,16 +154,25 @@ export default function LiveSocPage() {
 
       {/* KPIs */}
       <div className="grid-3">
-        <div className="card">
-          <div className="kpi-label">Total Logged Events</div>
+        <div className="card kpi-card">
+          <div className="kpi-head">
+            <span className="kpi-label">Total Logged Events</span>
+            <Radio size={15} color="var(--accent-text)" />
+          </div>
           <div className="kpi-value">{overview?.total_events ?? events.length}</div>
         </div>
-        <div className="card">
-          <div className="kpi-label">Active Incidents</div>
+        <div className="card kpi-card">
+          <div className="kpi-head">
+            <span className="kpi-label">Active Incidents</span>
+            <ShieldAlert size={15} color="var(--status-warn)" />
+          </div>
           <div className="kpi-value">{overview?.active_incidents ?? overview?.total_incidents ?? 0}</div>
         </div>
-        <div className="card">
-          <div className="kpi-label">Threat Events</div>
+        <div className="card kpi-card">
+          <div className="kpi-head">
+            <span className="kpi-label">Threat Events</span>
+            <ShieldAlert size={15} color="var(--status-danger)" />
+          </div>
           <div className="kpi-value" style={{ color: 'var(--status-danger)' }}>{threatCount}</div>
         </div>
       </div>
@@ -160,10 +181,10 @@ export default function LiveSocPage() {
       <div className="card">
         <div className="card-title">
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldAlert size={16} color="var(--accent-primary)" />
+            <ShieldAlert size={16} color="var(--accent-text)" />
             Live Detection Stream ({events.length})
           </span>
-          <span className="badge badge-info">WebSocket /socket.io</span>
+          <span className="badge badge-muted mono-text">WebSocket /socket.io</span>
         </div>
 
         {events.length === 0 ? (
@@ -187,9 +208,13 @@ export default function LiveSocPage() {
               <tbody>
                 {events.map((evt, idx) => {
                   const sev = deriveSeverity(evt);
-                  const isThreat = ['PHISHING', 'ATTACK', 'MALICIOUS'].includes(
-                    String(evt.prediction).toUpperCase()
-                  );
+                  const predUpper = String(evt.prediction).toUpperCase();
+                  const isThreat = ['PHISHING', 'ATTACK', 'MALICIOUS'].includes(predUpper);
+                  const isWarn = ['SUSPICIOUS'].includes(predUpper);
+                  const isUnv = ['UNVERIFIED'].includes(predUpper);
+                  const predBadge = isThreat ? 'badge-danger' : isWarn ? 'badge-suspicious' : isUnv ? 'badge-unverified' : 'badge-safe';
+                  const rawTs = evt.created_at || evt.timestamp;
+                  const formattedTs = rawTs ? new Date(rawTs).toLocaleString() : '—';
                   return (
                     <tr key={evt.event_id || idx}>
                       <td>
@@ -198,7 +223,7 @@ export default function LiveSocPage() {
                         </span>
                       </td>
                       <td>
-                        <span className={`badge ${isThreat ? 'badge-danger' : 'badge-safe'}`}>
+                        <span className={`badge ${predBadge}`}>
                           {evt.prediction}
                         </span>
                       </td>
@@ -210,8 +235,8 @@ export default function LiveSocPage() {
                         {evt.event_id} · {evt.incident_id || 'N/A'}
                       </td>
                       <td className="mono-text">{evt.model_version}</td>
-                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {evt.created_at || evt.timestamp}
+                      <td style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                        {formattedTs}
                       </td>
                     </tr>
                   );

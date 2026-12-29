@@ -1,23 +1,176 @@
 import axios from 'axios';
 
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const BASE_URL = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+// Kept strictly in JS memory only if manually configured; never persisted in localStorage/sessionStorage
+// and never embedded via VITE_* build env variables. Dashboard auth prefers HttpOnly session cookies.
+let _inMemoryApiKey = null;
+const _authListeners = new Set();
+
+export function isPublicEndpoint(urlPath = '') {
+  const clean = String(urlPath || '').split('?')[0];
+  return (
+    clean === '/api/health' ||
+    clean.endsWith('/health') ||
+    clean === '/api/auth/status' ||
+    clean === '/api/auth/logout'
+  );
+}
+
+export function isTrustedApiBaseUrl(baseUrl = BASE_URL) {
+  const raw = String(baseUrl || '').trim();
+  if (!raw) {
+    return { ok: true, reason: 'same-origin' };
+  }
+  try {
+    const currentHref =
+      typeof window !== 'undefined' && window.location ? window.location.href : 'https://127.0.0.1';
+    const parsed = new URL(raw, currentHref);
+    const isSecureOrLoopback =
+      parsed.protocol === 'https:' ||
+      (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()));
+    if (!isSecureOrLoopback) {
+      return {
+        ok: false,
+        reason: 'Refusing to send API credentials over an insecure non-HTTPS remote origin.',
+      };
+    }
+    if (typeof window !== 'undefined' && window.location && parsed.origin !== window.location.origin) {
+      return {
+        ok: false,
+        reason: 'Refusing to send API credentials to a different backend origin.',
+      };
+    }
+    return { ok: true, reason: 'trusted-same-origin' };
+  } catch {
+    return { ok: false, reason: 'Invalid backend base URL configuration.' };
+  }
+}
+
+export function setInMemoryApiKey(key) {
+  const trimmed = typeof key === 'string' ? key.trim() : '';
+  _inMemoryApiKey = trimmed || null;
+}
+
+export function clearInMemoryApiKey() {
+  _inMemoryApiKey = null;
+}
+
+export function onAuthRequired(listener) {
+  _authListeners.add(listener);
+  return () => _authListeners.delete(listener);
+}
+
+function notifyAuthRequired(message) {
+  for (const listener of _authListeners) {
+    try {
+      listener(message);
+    } catch {
+      // Ignore UI subscriber errors
+    }
+  }
+}
 
 const apiClient = axios.create({
   baseURL: BASE_URL,
   timeout: 30000,
+  withCredentials: true,
 });
 
+apiClient.interceptors.request.use((config) => {
+  config.headers = config.headers || {};
+  config.headers['X-Requested-With'] = 'ThreatFusion';
+
+  const urlPath = config.url || '';
+  if (isPublicEndpoint(urlPath)) {
+    delete config.headers['X-API-Key'];
+    return config;
+  }
+
+  const hasExplicitKey = Boolean(config.headers['X-API-Key']) || Boolean(_inMemoryApiKey);
+  const trust = isTrustedApiBaseUrl(BASE_URL);
+  if (hasExplicitKey && !trust.ok) {
+    return Promise.reject(new Error(trust.reason));
+  }
+
+  if (_inMemoryApiKey && !config.headers['X-API-Key']) {
+    config.headers['X-API-Key'] = _inMemoryApiKey;
+  }
+  return config;
+});
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (err) => {
+    const status = err?.response?.status;
+    if (status === 401 || status === 503) {
+      _inMemoryApiKey = null;
+      const urlPath = err?.config?.url || '';
+      if (!isPublicEndpoint(urlPath) && status === 401) {
+        notifyAuthRequired(err?.response?.data?.error || 'Authentication required: sign in with an API key.');
+      }
+    }
+    return Promise.reject(err);
+  }
+);
+
 function extractErrorMessage(err) {
-  if (err.response?.data?.error) {
+  if (err?.response?.data?.error) {
     return err.response.data.error;
   }
-  if (err.code === 'ECONNABORTED') {
+  if (err?.code === 'ECONNABORTED') {
     return 'Request timed out while waiting for the ThreatFusion AI backend.';
   }
-  if (!err.response) {
+  if (err?.message && !err?.response && err.message.startsWith('Refusing to send API credentials')) {
+    return err.message;
+  }
+  if (!err?.response) {
     return 'Unable to reach the ThreatFusion AI backend. Verify the Flask server is running and VITE_API_BASE_URL is configured.';
   }
   return `Server responded with status ${err.response.status}.`;
+}
+
+export async function fetchAuthStatus() {
+  try {
+    const { data } = await apiClient.get('/api/auth/status');
+    return data;
+  } catch (err) {
+    throw new Error(extractErrorMessage(err));
+  }
+}
+
+export async function authenticateWithApiKey(apiKey) {
+  const trimmed = typeof apiKey === 'string' ? apiKey.trim() : '';
+  if (!trimmed) {
+    throw new Error('Please enter a valid backend API key.');
+  }
+  const trust = isTrustedApiBaseUrl(BASE_URL);
+  if (!trust.ok) {
+    throw new Error(trust.reason);
+  }
+  try {
+    const { data } = await apiClient.post(
+      '/api/auth/session',
+      {},
+      { headers: { 'X-API-Key': trimmed } }
+    );
+    _inMemoryApiKey = null;
+    return data;
+  } catch (err) {
+    _inMemoryApiKey = null;
+    throw new Error(extractErrorMessage(err));
+  }
+}
+
+export async function logoutSession() {
+  _inMemoryApiKey = null;
+  try {
+    const { data } = await apiClient.post('/api/auth/logout', {});
+    return data;
+  } catch (err) {
+    throw new Error(extractErrorMessage(err));
+  }
 }
 
 export async function fetchHealth() {

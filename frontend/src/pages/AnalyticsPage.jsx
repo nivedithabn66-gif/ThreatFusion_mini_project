@@ -14,14 +14,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BarChart3 } from 'lucide-react';
+import { Activity, BarChart3, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useScanHistory } from '../context/ScanHistoryContext';
 
 const TOOLTIP_STYLE = {
   backgroundColor: 'var(--tooltip-bg)',
   color: 'var(--tooltip-text)',
-  border: '1px solid var(--border-color)',
-  borderRadius: 10,
+  border: '1px solid var(--border-strong)',
+  borderRadius: 3,
+  boxShadow: 'var(--shadow-elevated)',
+  fontSize: 12,
 };
 
 export default function AnalyticsPage() {
@@ -29,10 +31,22 @@ export default function AnalyticsPage() {
 
   if (history.length === 0) {
     return (
-      <div className="card" style={{ padding: '44px 20px', textAlign: 'center' }}>
-        <BarChart3 size={30} color="var(--text-muted)" style={{ marginBottom: 10 }} />
-        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>No Recorded Analytics Data Yet</div>
-        <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+      <div
+        className="card"
+        style={{
+          padding: '56px 24px',
+          textAlign: 'center',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 10,
+        }}
+      >
+        <BarChart3 size={22} color="var(--accent-text)" />
+        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+          No Recorded Analytics Data Yet
+        </div>
+        <div style={{ fontSize: 13, color: 'var(--text-muted)', maxWidth: 420, lineHeight: 1.55 }}>
           All analytics charts are generated strictly from actual scan responses. Run scans in URL, Email, or Network Detection to populate this view.
         </div>
       </div>
@@ -47,8 +61,8 @@ export default function AnalyticsPage() {
   const safeCount = history.filter((h) => !h.isThreat).length;
   const threatCount = history.length - safeCount;
   const benignVsMalicious = [
-    { name: 'Benign / Legitimate', value: safeCount, color: '#10b981' },
-    { name: 'Phishing / Attack', value: threatCount, color: '#ef4444' },
+    { name: 'Benign / Legitimate', value: safeCount, color: 'var(--status-safe)' },
+    { name: 'Phishing / Attack', value: threatCount, color: 'var(--status-danger)' },
   ];
 
   const predCounts = {};
@@ -68,36 +82,84 @@ export default function AnalyticsPage() {
   });
   const timelineData = Object.values(timeBuckets);
 
+  const threatRate = history.length > 0 ? ((threatCount / history.length) * 100).toFixed(1) : '0.0';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="page-header-row">
+        <div>
+          <h1 className="page-heading">
+            <BarChart3 size={18} color="var(--accent-text)" />
+            Threat Detection Analytics
+          </h1>
+          <p className="page-subheading">
+            Real-time statistical breakdown across URL, Email, and Network classifications in this session.
+          </p>
+        </div>
+        <span className="badge badge-info mono-text">{history.length} Records</span>
+      </div>
+
+      <div className="grid-3">
+        <div className="card kpi-card">
+          <div className="kpi-head">
+            <span className="kpi-label">Analyzed Session Records</span>
+            <Activity size={15} color="var(--accent-text)" />
+          </div>
+          <div className="kpi-value">{history.length}</div>
+          <div className="kpi-foot">Computed live from scan responses</div>
+        </div>
+        <div className="card kpi-card">
+          <div className="kpi-head">
+            <span className="kpi-label">Safe Rate</span>
+            <ShieldCheck size={15} color="var(--status-safe)" />
+          </div>
+          <div className="kpi-value" style={{ color: 'var(--status-safe)' }}>{safeCount}</div>
+          <div className="kpi-foot">Legitimate or benign classifications</div>
+        </div>
+        <div className="card kpi-card">
+          <div className="kpi-head">
+            <span className="kpi-label">Detected Threat Rate</span>
+            <ShieldAlert size={15} color="var(--status-danger)" />
+          </div>
+          <div className="kpi-value" style={{ color: 'var(--status-danger)' }}>{threatRate}%</div>
+          <div className="kpi-foot">{threatCount} flagged scan(s)</div>
+        </div>
+      </div>
+
       <div className="grid-2">
         <div className="card">
-          <div className="card-title">Total Scans by Module</div>
-          <div style={{ width: '100%', height: 240 }}>
+          <div className="card-title">
+            <span>Total Scans by Module</span>
+            <span className="badge badge-info">Actual History</span>
+          </div>
+          <div style={{ width: '100%', height: 245 }}>
             <ResponsiveContainer>
               <BarChart data={byModule}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                <XAxis dataKey="module" stroke="var(--chart-axis)" fontSize={12} />
-                <YAxis stroke="var(--chart-axis)" fontSize={12} allowDecimals={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                <XAxis dataKey="module" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)', fontSize: 12 }} />
+                <YAxis stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)', fontSize: 12 }} allowDecimals={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Bar dataKey="scans" fill="#2563eb" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="scans" fill="var(--accent-primary)" radius={[2, 2, 0, 0]} animationBegin={0} animationDuration={350} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
         <div className="card">
-          <div className="card-title">Benign vs. Malicious Predictions</div>
-          <div style={{ width: '100%', height: 240 }}>
+          <div className="card-title">
+            <span>Benign vs. Malicious Predictions</span>
+            <span className="badge badge-safe">Live Ratio</span>
+          </div>
+          <div style={{ width: '100%', height: 245 }}>
             <ResponsiveContainer>
               <PieChart>
-                <Pie data={benignVsMalicious} dataKey="value" nameKey="name" innerRadius={52} outerRadius={82} paddingAngle={4}>
+                <Pie data={benignVsMalicious} dataKey="value" nameKey="name" innerRadius={54} outerRadius={84} paddingAngle={4} animationBegin={0} animationDuration={350}>
                   {benignVsMalicious.map((entry, idx) => (
                     <Cell key={idx} fill={entry.color} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend />
+                <Legend wrapperStyle={{ color: 'var(--text-secondary)', fontSize: 12 }} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -107,14 +169,14 @@ export default function AnalyticsPage() {
       <div className="grid-2">
         <div className="card">
           <div className="card-title">Threat &amp; Label Distribution</div>
-          <div style={{ width: '100%', height: 240 }}>
+          <div style={{ width: '100%', height: 245 }}>
             <ResponsiveContainer>
               <BarChart data={threatDist}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                <XAxis dataKey="label" stroke="var(--chart-axis)" fontSize={12} />
-                <YAxis stroke="var(--chart-axis)" fontSize={12} allowDecimals={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                <XAxis dataKey="label" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)', fontSize: 12 }} />
+                <YAxis stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)', fontSize: 12 }} allowDecimals={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Bar dataKey="count" fill="#7c3aed" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="count" fill="var(--accent-secondary)" radius={[2, 2, 0, 0]} animationDuration={450} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -122,16 +184,26 @@ export default function AnalyticsPage() {
 
         <div className="card">
           <div className="card-title">Scan Activity Over Time</div>
-          <div style={{ width: '100%', height: 240 }}>
+          <div style={{ width: '100%', height: 245 }}>
             <ResponsiveContainer>
               <AreaChart data={timelineData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                <XAxis dataKey="time" stroke="var(--chart-axis)" fontSize={12} />
-                <YAxis stroke="var(--chart-axis)" fontSize={12} allowDecimals={false} />
+                <defs>
+                  <linearGradient id="analyticsTotalGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--accent-primary)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="var(--accent-primary)" stopOpacity={0.02} />
+                  </linearGradient>
+                  <linearGradient id="analyticsThreatGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--status-danger)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="var(--status-danger)" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                <XAxis dataKey="time" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)', fontSize: 12 }} />
+                <YAxis stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)', fontSize: 12 }} allowDecimals={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend />
-                <Area type="monotone" dataKey="total" stroke="#0891b2" fill="rgba(8, 145, 178, 0.2)" name="Total Scans" />
-                <Area type="monotone" dataKey="threats" stroke="#ef4444" fill="rgba(239, 68, 68, 0.2)" name="Threats" />
+                <Legend wrapperStyle={{ color: 'var(--text-secondary)', fontSize: 12 }} />
+                <Area type="monotone" dataKey="total" stroke="var(--accent-primary)" strokeWidth={2} fill="url(#analyticsTotalGrad)" name="Total Scans" animationDuration={450} />
+                <Area type="monotone" dataKey="threats" stroke="var(--status-danger)" strokeWidth={2} fill="url(#analyticsThreatGrad)" name="Threats" animationDuration={450} />
               </AreaChart>
             </ResponsiveContainer>
           </div>

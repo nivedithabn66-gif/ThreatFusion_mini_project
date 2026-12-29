@@ -15,8 +15,10 @@ import { Brain, Info } from 'lucide-react';
 const TOOLTIP_STYLE = {
   backgroundColor: 'var(--tooltip-bg)',
   color: 'var(--tooltip-text)',
-  border: '1px solid var(--border-color)',
-  borderRadius: 10,
+  border: '1px solid var(--border-strong)',
+  borderRadius: 3,
+  boxShadow: 'var(--shadow-elevated)',
+  fontSize: 12,
 };
 
 export default function ExplainableAIPanel({ explanation }) {
@@ -35,10 +37,10 @@ export default function ExplainableAIPanel({ explanation }) {
     <div className="card" style={{ marginTop: 18 }}>
       <div className="card-title" style={{ flexWrap: 'wrap' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Brain size={18} color="var(--accent-secondary)" />
+          <Brain size={16} color="var(--accent-text)" />
           Explainable AI — Local Feature Contributions
         </span>
-        <span className="badge badge-violet mono-text">{explanation.method}</span>
+        <span className="badge badge-muted mono-text">{explanation.method}</span>
       </div>
 
       <div className="alert-info" style={{ marginBottom: 14 }}>
@@ -55,9 +57,9 @@ export default function ExplainableAIPanel({ explanation }) {
           <div style={{ width: '100%', height: 270 }}>
             <ResponsiveContainer>
               <BarChart data={chartData} layout="vertical" margin={{ left: 16, right: 16 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                <XAxis type="number" stroke="var(--chart-axis)" fontSize={11} />
-                <YAxis type="category" dataKey="feature" width={135} stroke="var(--chart-axis)" fontSize={11} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false} />
+                <XAxis type="number" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)', fontSize: 11 }} />
+                <YAxis type="category" dataKey="feature" width={135} stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)', fontSize: 11 }} />
                 <ReferenceLine x={0} stroke="var(--text-muted)" />
                 <Tooltip
                   contentStyle={TOOLTIP_STYLE}
@@ -66,9 +68,9 @@ export default function ExplainableAIPanel({ explanation }) {
                     item.payload.fullName,
                   ]}
                 />
-                <Bar dataKey="contribution" radius={[3, 3, 3, 3]}>
+                <Bar dataKey="contribution" radius={[3, 3, 3, 3]} animationBegin={0} animationDuration={350}>
                   {chartData.map((entry, idx) => (
-                    <Cell key={idx} fill={entry.contribution >= 0 ? '#ef4444' : '#10b981'} />
+                    <Cell key={idx} fill={entry.contribution >= 0 ? 'var(--status-danger)' : 'var(--status-safe)'} />
                   ))}
                 </Bar>
               </BarChart>

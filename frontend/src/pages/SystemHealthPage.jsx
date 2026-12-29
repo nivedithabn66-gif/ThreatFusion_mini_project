@@ -13,19 +13,29 @@ export default function SystemHealthPage() {
       : 'badge-danger';
 
   return (
-    <div style={{ maxWidth: 920, display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div style={{ maxWidth: 1080, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="page-header-row">
+        <div>
+          <h1 className="page-heading">
+            <Activity size={18} color="var(--accent-text)" />
+            System &amp; ML Engine Health
+          </h1>
+          <p className="page-subheading">
+            Live verification of the unified Flask backend and each pretrained detection module.
+          </p>
+        </div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={refreshHealth}>
+          <RefreshCw size={14} /> Refresh Status
+        </button>
+      </div>
+
       <div className="card">
         <div className="card-title">
           <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <Server size={18} color="#3b82f6" />
-            Unified Flask Backend Health (GET /api/health)
+            <Server size={18} color="var(--accent-text)" />
+            Unified Flask Backend (GET /api/health)
           </span>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <span className={`badge ${overallBadge}`}>{health.status.toUpperCase()}</span>
-            <button className="btn btn-ghost btn-sm" onClick={refreshHealth}>
-              <RefreshCw size={14} /> Refresh
-            </button>
-          </div>
+          <span className={`badge ${overallBadge}`}>{health.status.toUpperCase()}</span>
         </div>
 
         {health.error && (
@@ -49,16 +59,16 @@ export default function SystemHealthPage() {
           const info = health.modules?.[mod.key];
           const available = Boolean(info?.available);
           return (
-            <div key={mod.key} className="card">
+            <div key={mod.key} className="card kpi-card">
               <div className="card-title">
                 <span>{mod.title}</span>
                 {available ? (
-                  <CheckCircle2 size={18} color="#10b981" />
+                  <CheckCircle2 size={18} color="var(--status-safe)" />
                 ) : (
-                  <Activity size={18} color="#ef4444" />
+                  <Activity size={18} color="var(--status-danger)" />
                 )}
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: 13 }}>
                 <div>
                   <span style={{ color: 'var(--text-muted)' }}>Status: </span>
                   <span className={`badge ${available ? 'badge-safe' : 'badge-danger'}`}>
@@ -74,7 +84,7 @@ export default function SystemHealthPage() {
                   <span className="mono-text">{mod.endpoint}</span>
                 </div>
                 {info?.error && (
-                  <div style={{ fontSize: 12, color: '#fca5a5', marginTop: 4 }}>{info.error}</div>
+                  <div style={{ fontSize: 12, color: 'var(--status-danger)', marginTop: 4 }}>{info.error}</div>
                 )}
               </div>
             </div>
