@@ -136,15 +136,34 @@
   function sendRuntimeMessage(msg) {
     return new Promise((resolve) => {
       try {
+        if (!chrome?.runtime?.id) {
+          resolve({
+            ok: false,
+            error: 'Extension was reloaded. Please refresh this Gmail tab (F5) to reconnect ThreatFusion AI.',
+          });
+          return;
+        }
         chrome.runtime.sendMessage(msg, (resp) => {
           if (chrome.runtime.lastError) {
-            resolve({ ok: false, error: chrome.runtime.lastError.message });
+            const errMsg = chrome.runtime.lastError.message || 'Extension IPC error';
+            resolve({
+              ok: false,
+              error: errMsg.includes('context invalidated')
+                ? 'Extension was reloaded. Please refresh this Gmail tab (F5) to reconnect ThreatFusion AI.'
+                : errMsg,
+            });
             return;
           }
           resolve(resp || { ok: false, error: 'Empty response' });
         });
       } catch (err) {
-        resolve({ ok: false, error: err?.message || 'Extension IPC error' });
+        const errMsg = err?.message || 'Extension IPC error';
+        resolve({
+          ok: false,
+          error: errMsg.includes('context invalidated')
+            ? 'Extension was reloaded. Please refresh this Gmail tab (F5) to reconnect ThreatFusion AI.'
+            : errMsg,
+        });
       }
     });
   }
