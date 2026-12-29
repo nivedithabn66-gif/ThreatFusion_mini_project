@@ -1065,7 +1065,7 @@
     const btnRow = document.createElement('div');
     btnRow.className = 'tf-btn-row';
 
-    if (isPhishing || isAdvertisement) {
+    if (isPhishing || isAdvertisement || cls === 'UNVERIFIED') {
       const trashBtn = document.createElement('button');
       trashBtn.id = 'tf-stage2-move-trash';
       trashBtn.className = 'tf-btn tf-btn-danger';

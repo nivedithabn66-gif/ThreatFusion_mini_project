@@ -45,14 +45,17 @@ export function extractEmailSignals({ sender = null, subject = '', snippet = '',
   let senderMismatch = null;
   if (senderName && senderDomain) {
     const lowerName = senderName.toLowerCase();
-    for (const [brand, officialDomains] of Object.entries(BRAND_DOMAINS)) {
-      if (lowerName.includes(brand)) {
-        const matchesOfficial = officialDomains.some(
-          (d) => senderDomain === d || senderDomain.endsWith(`.${d}`)
-        );
-        if (!matchesOfficial) {
-          senderMismatch = `Display name references "${brand}" but sender domain is "${senderDomain}".`;
-          break;
+    const isThirdPartyContext = /\b(sponsored|powered by|via|bootcamp|hackathon|workshop|event|meetup|webinar|partner|alert)\b/i.test(lowerName);
+    if (!isThirdPartyContext) {
+      for (const [brand, officialDomains] of Object.entries(BRAND_DOMAINS)) {
+        if (lowerName.includes(brand)) {
+          const matchesOfficial = officialDomains.some(
+            (d) => senderDomain === d || senderDomain.endsWith(`.${d}`)
+          );
+          if (!matchesOfficial) {
+            senderMismatch = `Display name references "${brand}" but sender domain is "${senderDomain}".`;
+            break;
+          }
         }
       }
     }
@@ -122,10 +125,12 @@ export function classifyEmailAnalysis({
     // ML-only email suspicion without verified malicious URL stays UNVERIFIED in policy
     // while preserving emailClassification === 'PHISHING'
     classification = 'UNVERIFIED';
-  } else if (!emailScanningConsent || urlClassification === 'UNVERIFIED') {
+  } else if (!emailScanningConsent) {
     classification = 'UNVERIFIED';
-  } else if (emailClassification === 'LEGITIMATE' && (urlClassification === 'SAFE' || urlClassification === 'NOT_SCANNED')) {
+  } else if (emailClassification === 'LEGITIMATE') {
     classification = 'SAFE';
+  } else if (urlClassification === 'UNVERIFIED') {
+    classification = 'UNVERIFIED';
   }
 
   return {
