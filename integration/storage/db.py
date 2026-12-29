@@ -132,6 +132,16 @@ def init_db() -> None:
                 FOREIGN KEY (restriction_id) REFERENCES government_restrictions(restriction_id)
             );
 
+            CREATE TABLE IF NOT EXISTS false_positive_urls (
+                fp_id TEXT PRIMARY KEY,
+                url TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                original_risk_score REAL,
+                notes TEXT,
+                trained INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_scan_events_ts ON scan_events(timestamp DESC);
             CREATE INDEX IF NOT EXISTS idx_scan_events_mod ON scan_events(module);
             CREATE INDEX IF NOT EXISTS idx_scan_events_inc ON scan_events(incident_id);
@@ -141,6 +151,8 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_gov_restr_target ON government_restrictions(target);
             CREATE INDEX IF NOT EXISTS idx_gov_restr_status_exp ON government_restrictions(review_status, expires_at);
             CREATE INDEX IF NOT EXISTS idx_restr_audit_id_ts ON restriction_audit_log(restriction_id, timestamp DESC);
+            CREATE INDEX IF NOT EXISTS idx_fp_urls_domain ON false_positive_urls(domain);
+            CREATE INDEX IF NOT EXISTS idx_fp_urls_url ON false_positive_urls(url);
             """
         )
 
@@ -327,6 +339,43 @@ def save_feedback(feedback: Dict[str, Any]) -> None:
                 feedback["created_at"],
             ),
         )
+
+
+def save_false_positive_url(record: Dict[str, Any]) -> None:
+    init_db()
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO false_positive_urls (
+                fp_id, url, domain, original_risk_score, notes, trained, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                record["fp_id"],
+                record["url"],
+                record["domain"],
+                record.get("original_risk_score"),
+                record.get("notes", ""),
+                int(record.get("trained", 1)),
+                record["created_at"],
+            ),
+        )
+
+
+def is_false_positive_allowlisted(url: str, domain: str = "") -> Optional[Dict[str, Any]]:
+    init_db()
+    norm_url = str(url or "").strip().split("#")[0]
+    norm_domain = str(domain or "").strip().lower().rstrip(".")
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM false_positive_urls
+            WHERE trained = 1 AND (url = ? OR (domain != '' AND domain = ?))
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (norm_url, norm_domain),
+        ).fetchone()
+        return dict(row) if row else None
 
 
 def save_tested_sample(sample: Dict[str, Any]) -> None:

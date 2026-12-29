@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import urlparse
 
+from integration.storage import db
 from integration.verification.government_restrictions import check_government_restriction
 from integration.verification.intel_providers import query_all_intel_providers
 from integration.verification.location_service import resolve_jurisdiction
@@ -292,6 +293,34 @@ def _verify_website_impl(
                 "risk_score": ml_risk,
                 "confidence": ml_res.get("confidence"),
                 "reasons": ml_res.get("reasons", []),
+            },
+        }
+
+    # 4b. User-reported & trained false-positive allowlist -> SAFE (only when no gov restriction or malicious TI hit)
+    fp_record = db.is_false_positive_allowlisted(url, structure.get("hostname", ""))
+    if fp_record is not None:
+        return {
+            "url": url,
+            "classification": "SAFE",
+            "reason": "Verified SAFE from stored user false-positive training feedback.",
+            "evidence_sources": ["ThreatFusion False-Positive Allowlist"],
+            "source_timestamps": {"ThreatFusion False-Positive Allowlist": fp_record.get("created_at") or now_iso},
+            "applicable_jurisdiction": loc,
+            "model_version": model_version,
+            "threat_intel_status": ti_status,
+            "restriction_details": None,
+            "expires_at": None,
+            "trust_assessment": {
+                "level": "SAFE",
+                "verified_trust": True,
+                "https": structure["https"],
+                "note": "Learned from user false-positive report in SQLite.",
+            },
+            "ml_risk": {
+                "prediction": "BENIGN",
+                "risk_score": 0.0,
+                "confidence": 1.0,
+                "reasons": ["Overridden as BENIGN/SAFE via user false-positive training record."],
             },
         }
 

@@ -91,7 +91,16 @@ def test_extension_false_positive_reporting(ext_client):
         json={"url": "https://example.org/login", "notes": "Verified internal test portal"},
     )
     assert r_fp.status_code == 201
-    assert r_fp.get_json()["feedback"]["verdict"] == "FALSE_POSITIVE"
+    fp_data = r_fp.get_json()
+    assert fp_data["feedback"]["verdict"] == "FALSE_POSITIVE"
+    assert fp_data["trained"] is True
+
+    # Re-verifying the reported genuine website now returns SAFE with 0 risk
+    r_ver = ext_client.post("/api/url/verify", json={"url": "https://example.org/login", "country_code": "IN"})
+    assert r_ver.status_code == 200
+    v_data = r_ver.get_json()
+    assert v_data["classification"] == "SAFE"
+    assert v_data["ml_risk"]["risk_score"] == 0.0
 
 
 def test_email_extension_telemetry_and_monitoring_summary(ext_client):

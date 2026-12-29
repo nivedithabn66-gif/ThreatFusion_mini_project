@@ -81,15 +81,44 @@ def report_extension_false_positive():
 
     notes = str(data.get("notes", ""))[:500]
     incident_id = str(data.get("incident_id") or "EXTENSION-FP")
+    parsed = urlparse(dest_url)
+    domain = (parsed.hostname or "").lower().rstrip(".")
+    norm_url = dest_url.split("#")[0]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    fp_id = f"EXTFP-{uuid.uuid4().hex[:8].upper()}"
     fb = {
-        "feedback_id": f"EXTFB-{uuid.uuid4().hex[:8].upper()}",
+        "feedback_id": fp_id,
         "incident_id": incident_id,
         "verdict": "FALSE_POSITIVE",
-        "notes": f"[Extension FP] url={dest_url[:200]} {notes}".strip(),
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "notes": f"[Extension FP] url={norm_url[:200]} {notes}".strip(),
+        "created_at": now_iso,
     }
     db.save_feedback(fb)
-    return jsonify({"status": "saved", "feedback": fb}), 201
+    db.save_false_positive_url(
+        {
+            "fp_id": fp_id,
+            "url": norm_url,
+            "domain": domain,
+            "original_risk_score": data.get("risk_score"),
+            "notes": notes,
+            "trained": 1,
+            "created_at": now_iso,
+        }
+    )
+    db.save_tested_sample(
+        {
+            "sample_id": f"FPSMP-{uuid.uuid4().hex[:8].upper()}",
+            "module": "url",
+            "input_preview": norm_url[:180],
+            "payload": {"url": norm_url, "domain": domain, "notes": notes},
+            "prediction": "BENIGN",
+            "risk_score": 0.0,
+            "analyst_label": "BENIGN",
+            "model_version": "url_v3_lr+fp_allowlist",
+            "created_at": now_iso,
+        }
+    )
+    return jsonify({"status": "saved", "trained": True, "domain": domain, "feedback": fb}), 201
 
 
 @extension_bp.route("/api/extension/email-telemetry", methods=["POST"])

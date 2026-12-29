@@ -8,7 +8,7 @@ import {
   fetchOverviewBackend,
   reportFalsePositiveBackend,
 } from '../services/api_client.js';
-import { getEmailStats, getSettings, getTabStatus, saveSettings } from '../services/storage_service.js';
+import { clearCachedUrlForHost, getEmailStats, getSettings, getTabStatus, saveSettings } from '../services/storage_service.js';
 import { initNavigationMonitor } from './navigation_monitor.js';
 import { evaluateEmailPayload, evaluateUrlForTab, markUrlAllowOnce, recordEmailMovedToSpam, recordEmailMovedToTrash } from './protection_manager.js';
 import { clearAllDynamicRules, getDynamicBlockRules, installTemporaryAllowRule, pruneExpiredTemporaryAllowRules, syncAllBlockingRules } from './rule_manager.js';
@@ -154,6 +154,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             url: message.url,
             notes: message.notes || '',
           });
+          await clearCachedUrlForHost(message.url);
+          markUrlAllowOnce(message.url);
+          await installTemporaryAllowRule(message.url);
           sendResponse({ ok: true, data: res });
           break;
         }
