@@ -175,6 +175,27 @@ export async function clearUrlCache() {
   await chrome.storage.local.set({ tf_url_cache: {} });
 }
 
+export async function clearCachedUrlForHost(rawUrl) {
+  let host = '';
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    host = '';
+  }
+  const res = await chrome.storage.local.get('tf_url_cache');
+  const cache = res.tf_url_cache || {};
+  let changed = false;
+  for (const key of Object.keys(cache)) {
+    if (key.includes(rawUrl.split('#')[0]) || (host && key.toLowerCase().includes(host))) {
+      delete cache[key];
+      changed = true;
+    }
+  }
+  if (changed) {
+    await chrome.storage.local.set({ tf_url_cache: cache });
+  }
+}
+
 export async function appendScanHistory(entry) {
   const res = await chrome.storage.local.get('tf_scan_history');
   const list = Array.isArray(res.tf_scan_history) ? res.tf_scan_history : [];

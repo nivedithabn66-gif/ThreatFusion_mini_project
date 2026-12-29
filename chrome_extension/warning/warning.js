@@ -113,7 +113,10 @@ fpBtn.addEventListener('click', () => {
     { type: 'TF_REPORT_FP', url: blockedUrl, notes: 'User reported false positive from warning page.' },
     (resp) => {
       if (resp?.ok) {
-        fpStatus.textContent = 'False-positive report saved. The block remains active until reviewed.';
+        fpStatus.textContent = 'False-positive saved & trained! Opening website...';
+        setTimeout(() => {
+          window.location.replace(blockedUrl);
+        }, 700);
       } else {
         fpStatus.textContent = `Could not submit report: ${resp?.error || 'Backend unavailable'}`;
         fpBtn.disabled = false;

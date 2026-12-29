@@ -123,10 +123,45 @@ function formatDate(value) {
    CHROME RUNTIME MESSAGES
 ========================================================= */
 
+async function httpFallbackMessage(message) {
+  const settings = await getSettings().catch(() => ({}));
+  const baseUrl = String(settings.backendUrl || 'http://127.0.0.1:5000').replace(/\/+$/, '');
+  if (message?.type === 'TF_HEALTH_CHECK') {
+    const res = await fetch(`${baseUrl}/api/health`);
+    const data = await res.json();
+    return { ok: res.ok, data };
+  }
+  if (message?.type === 'TF_GET_SOC_SUMMARY') {
+    const [incRes, ovRes, emailRes] = await Promise.all([
+      fetch(`${baseUrl}/api/intelligence/incidents`).catch(() => null),
+      fetch(`${baseUrl}/api/intelligence/overview`).catch(() => null),
+      fetch(`${baseUrl}/api/extension/email-monitoring`).catch(() => null),
+    ]);
+    const incData = incRes ? await incRes.json().catch(() => ({})) : {};
+    const ovData = ovRes ? await ovRes.json().catch(() => ({})) : {};
+    const emailData = emailRes ? await emailRes.json().catch(() => ({})) : {};
+    return {
+      ok: true,
+      data: {
+        incidents: incData.incidents || [],
+        overview: ovData,
+        emailMonitoring: emailData,
+      },
+    };
+  }
+  if (message?.type === 'TF_GET_DNR_RULES') {
+    return { ok: true, data: [] };
+  }
+  if (message?.type === 'TF_SYNC_BLOCKING_RULES') {
+    return { ok: true, data: { synced: false, reason: 'Web preview mode' } };
+  }
+  return { ok: false, error: 'Action requires Chrome extension runtime.' };
+}
+
 function sendRuntimeMessage(message) {
   return new Promise((resolve, reject) => {
-    if (!chrome?.runtime?.sendMessage) {
-      reject(new Error('Chrome extension runtime is unavailable.'));
+    if (typeof chrome === 'undefined' || !chrome?.runtime?.sendMessage) {
+      httpFallbackMessage(message).then(resolve).catch(reject);
       return;
     }
 
@@ -992,7 +1027,7 @@ clearRulesBtn?.addEventListener(
    STORAGE CHANGE LISTENER
 ========================================================= */
 
-if (chrome.storage?.onChanged) {
+if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener(
     (changes, areaName) => {
       if (areaName !== 'local') return;

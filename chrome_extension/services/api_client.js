@@ -142,6 +142,13 @@ export async function reportFalsePositiveBackend({ url, notes = '', incident_id 
   });
 }
 
+export async function markNotLegitimateBackend({ url, notes = '', incident_id = 'EXTENSION-NOT-LEGIT' }) {
+  return requestJson('/api/extension/mark-not-legitimate', {
+    method: 'POST',
+    body: { url, notes, incident_id },
+  });
+}
+
 export async function fetchIncidentsBackend() {
   return requestJson('/api/intelligence/incidents');
 }

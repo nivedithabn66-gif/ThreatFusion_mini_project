@@ -527,6 +527,26 @@ await recordEmailMovedToTrash();
 const statsWithTrash = await getEmailStats();
 assert.ok(statsWithTrash.emailsMovedToTrash >= 1);
 
+// 18. ADVERTISEMENT classification, sponsored third-party sender non-impersonation, and LEGITIMATE + UNVERIFIED link handling
+await saveSettings({ protectionEnabled: true, emailScanningConsent: true, urlScanningEnabled: true, telemetryEnabled: false });
+const adRes = await analyzeEmailContent({
+  sender: { name: 'Student AI Bootcamp - Sponsored by Amazon AWS', email: 'opp@unstop.events' },
+  subject: 'Reminder: Build AI Agents Tomorrow',
+  body: 'Join our sponsored workshop! Unsubscribe or manage alerts anytime.',
+  links: ['https://unverified-tracker.example/click'],
+});
+assert.equal(adRes.classification, 'SAFE');
+assert.equal(adRes.emailCategory, 'ADVERTISEMENT');
+assert.equal(adRes.isAdvertisement, true);
+assert.equal(adRes.reasons.some((r) => r.includes('Display name references')), false);
+
+const legitUnverifiedLinkPolicy = classifyEmailAnalysis({
+  emailResult: { prediction: 'LEGITIMATE', risk_score: 24.6, confidence: 0.75 },
+  linkResults: [{ url: 'https://tracker.example/r', classification: 'UNVERIFIED' }],
+  emailScanningConsent: true,
+});
+assert.equal(legitUnverifiedLinkPolicy.classification, 'SAFE');
+
 console.log('ALL_EXTENSION_UNIT_TESTS_PASSED');
 
 
