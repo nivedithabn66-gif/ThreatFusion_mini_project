@@ -175,20 +175,49 @@ emailWarningsToggle?.addEventListener('change', async () => {
 rescanBtn.addEventListener('click', () => {
   if (!activeTab?.url) return;
   rescanBtn.disabled = true;
-  rescanBtn.textContent = 'Scanning...';
-  chrome.runtime.sendMessage(
-    { type: 'TF_SCAN_URL', url: activeTab.url, tabId: activeTab.id, includeExplanation: true, actionType: 'popup_rescan' },
-    (resp) => {
+  rescanBtn.textContent = 'Scanning Page...';
+
+  const fallbackBackgroundScan = () => {
+    chrome.runtime.sendMessage(
+      {
+        type: 'TF_SCAN_URL',
+        url: activeTab.url,
+        tabId: activeTab.id,
+        includeExplanation: true,
+        actionType: 'popup_rescan',
+        forceRescan: true,
+      },
+      (resp) => {
+        rescanBtn.disabled = false;
+        rescanBtn.textContent = 'Rescan Current Site';
+        if (!chrome.runtime.lastError && resp?.ok) {
+          renderTabPrediction(resp.data);
+        } else {
+          const errMsg = chrome.runtime.lastError?.message || resp?.error || 'Backend unavailable';
+          renderTabPrediction({ status: 'UNAVAILABLE', prediction: 'NOT_SCANNED', reasons: [errMsg] });
+        }
+      }
+    );
+  };
+
+  if (typeof activeTab.id === 'number' && chrome.tabs?.sendMessage) {
+    chrome.tabs.sendMessage(activeTab.id, { type: 'TF_RESCAN_PAGE' }, (pageResp) => {
+      if (chrome.runtime.lastError || !pageResp) {
+        fallbackBackgroundScan();
+        return;
+      }
       rescanBtn.disabled = false;
       rescanBtn.textContent = 'Rescan Current Site';
-      if (!chrome.runtime.lastError && resp?.ok) {
-        renderTabPrediction(resp.data);
+      if (pageResp.ok && pageResp.data) {
+        renderTabPrediction(pageResp.data);
       } else {
-        const errMsg = chrome.runtime.lastError?.message || resp?.error || 'Backend unavailable';
+        const errMsg = pageResp.error || 'Backend unavailable';
         renderTabPrediction({ status: 'UNAVAILABLE', prediction: 'NOT_SCANNED', reasons: [errMsg] });
       }
-    }
-  );
+    });
+  } else {
+    fallbackBackgroundScan();
+  }
 });
 
 chrome.storage?.onChanged?.addListener?.((changes, areaName) => {

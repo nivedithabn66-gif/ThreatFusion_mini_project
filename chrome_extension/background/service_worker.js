@@ -62,6 +62,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const res = await evaluateUrlForTab(message.url, tabId, {
             includeExplanation: Boolean(message.includeExplanation),
             actionType: message.actionType || 'link_click',
+            forceRescan: Boolean(message.forceRescan || message.actionType === 'popup_rescan'),
           });
           sendResponse({ ok: true, data: res });
           break;

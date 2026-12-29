@@ -868,6 +868,14 @@
     }, 100);
   });
 
+  window.addEventListener('tf-rescan-gmail-page', () => {
+    lastOpenSignature = '';
+    rowResultsByKey.clear();
+    rowSigByKey.clear();
+    scanVisibleInboxRows({ forceRescan: true });
+    scanVisibleEmail();
+  });
+
   chrome.storage?.onChanged?.addListener?.((changes, areaName) => {
     if (areaName !== 'local' || !changes.tf_settings?.newValue) return;
     const next = changes.tf_settings.newValue;

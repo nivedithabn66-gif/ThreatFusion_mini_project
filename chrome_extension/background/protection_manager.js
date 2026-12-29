@@ -88,7 +88,7 @@ export async function updateTabBadge(tabId, state) {
   }
 }
 
-export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanation = false, actionType = 'navigation' } = {}) {
+export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanation = false, actionType = 'navigation', forceRescan = false } = {}) {
   const settings = await getSettings();
   if (!settings.protectionEnabled) {
     const disabled = { status: 'DISABLED', url: rawUrl, prediction: 'NOT_SCANNED', isThreat: false, reasons: ['Protection is disabled in settings.'] };
@@ -170,7 +170,7 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
       return disabled;
     }
 
-    const result = await analyzeUrlWithCache(rawUrl, { includeExplanation });
+    const result = await analyzeUrlWithCache(rawUrl, { includeExplanation, forceRescan });
 
     const classification = normalizeClassificationLabel(result.classification || result.decision || result.final_decision || 'UNVERIFIED');
     const userLabel = result.user_label || classificationToUserLabel(classification);

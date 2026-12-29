@@ -72,7 +72,7 @@ export function normalizeVerificationDecision(verifyRes) {
   return cls;
 }
 
-export async function analyzeUrlWithCache(rawUrl, { includeExplanation = false } = {}) {
+export async function analyzeUrlWithCache(rawUrl, { includeExplanation = false, forceRescan = false } = {}) {
   if (!isScannableUrl(rawUrl)) {
     return {
       status: 'UNSUPPORTED',
@@ -88,7 +88,7 @@ export async function analyzeUrlWithCache(rawUrl, { includeExplanation = false }
   const normalized = normalizeUrl(rawUrl);
   const settings = await getSettings();
   const cacheKey = `${settings.countryCode || 'UNKNOWN'}::${normalized}`;
-  const cached = await getCachedUrlResult(cacheKey, EXPECTED_URL_MODEL_VERSION);
+  const cached = forceRescan ? null : await getCachedUrlResult(cacheKey, EXPECTED_URL_MODEL_VERSION);
   if (cached && VALID_CLASSIFICATIONS.has(cached.classification)) {
     return {
       status: 'CACHED',
