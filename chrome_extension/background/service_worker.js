@@ -165,6 +165,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: true, data: { overview, incidents: incidents.incidents || [] } });
           break;
         }
+        case 'TF_OPEN_EXTENSION_DASHBOARD': {
+          const targetPath = message?.target === 'email'
+            ? 'dashboard/dashboard.html#email'
+            : 'dashboard/dashboard.html';
+          await chrome.tabs.create({ url: chrome.runtime.getURL(targetPath) });
+          sendResponse({ ok: true });
+          break;
+        }
         default:
           sendResponse({ ok: false, error: `Unknown message type: ${message?.type}` });
       }

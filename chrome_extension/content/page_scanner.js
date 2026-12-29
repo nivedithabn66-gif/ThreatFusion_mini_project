@@ -282,6 +282,21 @@
     return true;
   });
 
+  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.data?.type !== 'TF_OPEN_EXTENSION_DASHBOARD') return;
+      sendRuntimeMsg({
+        type: 'TF_OPEN_EXTENSION_DASHBOARD',
+        target: event.data?.target || 'url',
+      }).then((res) => {
+        window.postMessage(
+          { type: 'TF_OPEN_EXTENSION_DASHBOARD_ACK', ok: Boolean(res?.ok) },
+          window.location.origin
+        );
+      });
+    });
+  }
+
   // Initial page load scan
   sendRuntimeMsg({
     type: 'TF_SCAN_URL',

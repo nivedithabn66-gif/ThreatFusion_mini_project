@@ -132,17 +132,20 @@ async function httpFallbackMessage(message) {
     return { ok: res.ok, data };
   }
   if (message?.type === 'TF_GET_SOC_SUMMARY') {
-    const [incRes, ovRes] = await Promise.all([
+    const [incRes, ovRes, emailRes] = await Promise.all([
       fetch(`${baseUrl}/api/intelligence/incidents`).catch(() => null),
       fetch(`${baseUrl}/api/intelligence/overview`).catch(() => null),
+      fetch(`${baseUrl}/api/extension/email-monitoring`).catch(() => null),
     ]);
     const incData = incRes ? await incRes.json().catch(() => ({})) : {};
     const ovData = ovRes ? await ovRes.json().catch(() => ({})) : {};
+    const emailData = emailRes ? await emailRes.json().catch(() => ({})) : {};
     return {
       ok: true,
       data: {
         incidents: incData.incidents || [],
         overview: ovData,
+        emailMonitoring: emailData,
       },
     };
   }

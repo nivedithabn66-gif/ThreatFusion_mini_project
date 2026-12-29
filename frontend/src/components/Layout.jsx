@@ -161,7 +161,21 @@ export default function Layout({ activePage, onNavigate, children }) {
                   type="button"
                   onClick={() => {
                     setOpenPopover(null);
-                    window.open('http://127.0.0.1:5000/extension-dashboard/dashboard.html', '_blank', 'noopener,noreferrer');
+                    let acked = false;
+                    const onAck = (ev) => {
+                      if (ev.source === window && ev.data?.type === 'TF_OPEN_EXTENSION_DASHBOARD_ACK' && ev.data?.ok) {
+                        acked = true;
+                        window.removeEventListener('message', onAck);
+                      }
+                    };
+                    window.addEventListener('message', onAck);
+                    window.postMessage({ type: 'TF_OPEN_EXTENSION_DASHBOARD', target: 'url' }, window.location.origin);
+                    setTimeout(() => {
+                      window.removeEventListener('message', onAck);
+                      if (!acked) {
+                        window.open('http://127.0.0.1:5000/extension-dashboard/dashboard.html', '_blank', 'noopener,noreferrer');
+                      }
+                    }, 300);
                   }}
                 >
                   <Globe size={14} /> Browser Protection Console (URL)
