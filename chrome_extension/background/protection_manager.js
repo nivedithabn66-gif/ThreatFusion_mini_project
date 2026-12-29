@@ -3,7 +3,7 @@
  * installs DNR block rules for confirmed threats, and sends browser telemetry.
  */
 
-import { sendBrowserTelemetry } from '../services/api_client.js';
+import { sendBrowserTelemetry, sendEmailTelemetryBackend } from '../services/api_client.js';
 import { analyzeEmailContent } from '../services/email_analyzer.js';
 import {
   appendBlockedEvent,
@@ -376,7 +376,29 @@ export async function evaluateEmailPayload({
   return res;
 }
 
-export async function recordEmailMovedToSpam() {
-  return incrementEmailStats({ emailsMovedToSpam: 1 });
+export async function recordEmailMovedToSpam(meta = {}) {
+  const stats = await incrementEmailStats({ emailsMovedToSpam: 1 });
+  const settings = await getSettings();
+  if (settings.telemetryEnabled && meta?.subject) {
+    sendEmailTelemetryBackend({
+      ...meta,
+      action: 'moved_to_spam',
+      action_status: 'confirmed',
+    }).catch(() => {});
+  }
+  return stats;
+}
+
+export async function recordEmailMovedToTrash(meta = {}) {
+  const stats = await incrementEmailStats({ emailsMovedToTrash: 1 });
+  const settings = await getSettings();
+  if (settings.telemetryEnabled && meta?.subject) {
+    sendEmailTelemetryBackend({
+      ...meta,
+      action: 'moved_to_trash',
+      action_status: 'confirmed',
+    }).catch(() => {});
+  }
+  return stats;
 }
 

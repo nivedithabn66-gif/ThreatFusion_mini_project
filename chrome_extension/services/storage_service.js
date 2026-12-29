@@ -77,6 +77,7 @@ export const DEFAULT_EMAIL_STATS = {
   emailsScanned: 0,
   suspiciousEmailsDetected: 0,
   emailsMovedToSpam: 0,
+  emailsMovedToTrash: 0,
   emailScanFailures: 0,
 };
 
@@ -245,6 +246,7 @@ export async function incrementEmailStats(deltas = {}) {
     emailsScanned: current.emailsScanned + Number(deltas.emailsScanned || 0),
     suspiciousEmailsDetected: current.suspiciousEmailsDetected + Number(deltas.suspiciousEmailsDetected || 0),
     emailsMovedToSpam: current.emailsMovedToSpam + Number(deltas.emailsMovedToSpam || 0),
+    emailsMovedToTrash: current.emailsMovedToTrash + Number(deltas.emailsMovedToTrash || 0),
     emailScanFailures: current.emailScanFailures + Number(deltas.emailScanFailures || 0),
   };
   await chrome.storage.local.set({ tf_email_stats: next });

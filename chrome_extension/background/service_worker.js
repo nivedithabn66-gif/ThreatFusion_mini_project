@@ -10,7 +10,7 @@ import {
 } from '../services/api_client.js';
 import { getEmailStats, getSettings, getTabStatus, saveSettings } from '../services/storage_service.js';
 import { initNavigationMonitor } from './navigation_monitor.js';
-import { evaluateEmailPayload, evaluateUrlForTab, markUrlAllowOnce, recordEmailMovedToSpam } from './protection_manager.js';
+import { evaluateEmailPayload, evaluateUrlForTab, markUrlAllowOnce, recordEmailMovedToSpam, recordEmailMovedToTrash } from './protection_manager.js';
 import { clearAllDynamicRules, getDynamicBlockRules, installTemporaryAllowRule, pruneExpiredTemporaryAllowRules, syncAllBlockingRules } from './rule_manager.js';
 
 initNavigationMonitor();
@@ -113,7 +113,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           break;
         }
         case 'TF_EMAIL_MOVED_TO_SPAM': {
-          const stats = await recordEmailMovedToSpam();
+          const stats = await recordEmailMovedToSpam(message.meta || {});
+          sendResponse({ ok: true, data: stats });
+          break;
+        }
+        case 'TF_EMAIL_MOVED_TO_TRASH': {
+          const stats = await recordEmailMovedToTrash(message.meta || {});
           sendResponse({ ok: true, data: stats });
           break;
         }

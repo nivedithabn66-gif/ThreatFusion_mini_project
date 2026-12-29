@@ -220,5 +220,55 @@
         ? { ok: true, reason: 'Email moved to Gmail Spam folder.' }
         : { ok: false, reason: 'Could not verify whether Gmail completed Move to Spam.' };
     },
+
+    async moveRowToTrash(row) {
+      if (!row) {
+        return { ok: false, reason: 'Original inbox row is no longer present.' };
+      }
+
+      const checkbox =
+        row.querySelector('[role="checkbox"]') ||
+        row.querySelector('input[type="checkbox"]') ||
+        row.querySelector('.oZ-jc');
+      if (checkbox) {
+        const isChecked =
+          checkbox.getAttribute?.('aria-checked') === 'true' || Boolean(checkbox.checked);
+        if (!isChecked) {
+          checkbox.click();
+        }
+      }
+
+      const trashBtn =
+        document.querySelector('[aria-label="Delete"]') ||
+        document.querySelector('[data-tooltip="Delete"]') ||
+        document.querySelector('div[act="10"][role="button"]') ||
+        document.querySelector('button[data-tf-action="move-to-trash"]');
+
+      if (!trashBtn) {
+        return {
+          ok: false,
+          reason:
+            'Gmail "Delete" (Move to Trash) toolbar button is not accessible in the current DOM.',
+        };
+      }
+
+      trashBtn.click();
+      await new Promise((r) => setTimeout(r, 250));
+      const rowStillConnected = row.isConnected && !row.hasAttribute('data-tf-moved-to-trash');
+      const toastText = (
+        document.querySelector('[role="alert"]')?.textContent ||
+        document.querySelector('.bAq')?.textContent ||
+        ''
+      ).toLowerCase();
+      const confirmed =
+        !rowStillConnected ||
+        toastText.includes('trash') ||
+        toastText.includes('deleted') ||
+        row.getAttribute('data-tf-moved-to-trash') === 'true';
+
+      return confirmed
+        ? { ok: true, reason: 'Email moved to Gmail Trash.' }
+        : { ok: false, reason: 'Could not verify whether Gmail completed Move to Trash.' };
+    },
   };
 })();
