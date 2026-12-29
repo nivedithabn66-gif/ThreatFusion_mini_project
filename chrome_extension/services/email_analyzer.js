@@ -265,22 +265,37 @@ export async function analyzeEmailContent({
     ? maxLinkRisk
     : null;
 
-  // Derive explainable 7-category verdict (clearly separating ML from heuristics)
+  // Derive explainable category verdict (clearly separating ML from heuristics)
   const combinedLower = `${subject}\n${textToAnalyze}`.toLowerCase();
   const hasFraudRule = Boolean(
     signals.senderMismatch ||
       /\b(wire transfer|gift card|bank account|social security|unpaid invoice|claim your prize|lottery)\b/i.test(combinedLower)
   );
-  const hasSpamRule = /\b(unsubscribe|promotional offer|limited time deal|click here to claim|free trial)\b/i.test(combinedLower);
+  const hasAdvertisementRule = /\b(unsubscribe|promotional|advertisement|sponsored|newsletter|manage alerts|job alert|limited time deal|discount|promo code|special offer|exclusive deal|sale ends|view in browser|marketing|opt out|free trial)\b/i.test(combinedLower);
   const hasMisleadingRule = /\b(act now|expires in \d+ hours|final warning|guaranteed winner)\b/i.test(combinedLower);
+
+  const isAdvertisement = Boolean(
+    hasAdvertisementRule &&
+      maliciousLinks.length === 0 &&
+      !signals.senderMismatch &&
+      mlIsLegit &&
+      !hasFraudRule
+  );
+
+  if (isAdvertisement && classification === 'UNVERIFIED' && emailScanningConsent) {
+    classification = 'SAFE';
+  }
 
   let emailCategory = 'UNVERIFIED';
   if (classification === 'SCAN_UNAVAILABLE') {
     emailCategory = 'SCAN_UNAVAILABLE';
   } else if (classification === 'MALICIOUS' || emailClassification === 'PHISHING') {
     emailCategory = hasFraudRule && !mlIsPhishing ? 'FRAUDULENT' : 'PHISHING';
+  } else if (isAdvertisement) {
+    emailCategory = 'ADVERTISEMENT';
+    reasons.push('Classified as Advertisement / Promotional email.');
   } else if (classification === 'SAFE') {
-    emailCategory = hasSpamRule ? 'SPAM' : 'GENUINE';
+    emailCategory = 'GENUINE';
   } else if (hasFraudRule && (signals.senderMismatch || unverifiedLinks.length > 0)) {
     emailCategory = 'FRAUDULENT';
   } else if (hasMisleadingRule && unverifiedLinks.length > 0) {
@@ -303,7 +318,8 @@ export async function analyzeEmailContent({
     messageKey,
     classification,
     emailCategory,
-    prediction: classification === 'MALICIOUS' ? 'PHISHING' : classification === 'SAFE' ? 'LEGITIMATE' : classification,
+    isAdvertisement,
+    prediction: isAdvertisement ? 'ADVERTISEMENT' : classification === 'MALICIOUS' ? 'PHISHING' : classification === 'SAFE' ? 'LEGITIMATE' : classification,
     emailClassification,
     urlClassification,
     scanScope,

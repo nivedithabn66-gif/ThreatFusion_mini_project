@@ -42,6 +42,7 @@
   const rowResultsByKey = new Map();
   const rowSigByKey = new Map();
   const inFlightRowPromises = new Map();
+  const previewApprovedKeys = new Set();
   let debounceTimer = null;
   let inFlightScanKey = null;
   let stageTimer = null;
@@ -65,6 +66,34 @@
         font-family: Inter, system-ui, -apple-system, sans-serif;
         overflow: hidden;
       }
+      #tf-stage2-overlay {
+        position: fixed; inset: 0; z-index: 2147483647;
+        background: #020617;
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+        overflow: hidden;
+      }
+      .tf-stage2-card {
+        position: relative; overflow: hidden;
+        width: 100%; max-width: 520px; border-radius: 14px; padding: 24px;
+        background: #0f172a; color: #f8fafc; border: 1px solid #1e293b;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+      }
+      .tf-stage2-card .tf-meta-box {
+        background: #1e293b; border-color: #334155; color: #e2e8f0;
+      }
+      .tf-stage2-scanwrap {
+        position: relative; height: 56px; margin: 14px 0; border-radius: 10px;
+        background: #0b1120; border: 1px solid #1e293b; overflow: hidden;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .tf-stage2-scanline {
+        position: absolute; left: 0; right: 0; height: 3px;
+        background: linear-gradient(90deg, transparent 0%, #38bdf8 50%, transparent 100%);
+        box-shadow: 0 0 14px 3px rgba(56, 189, 248, 0.65);
+        animation: tf-scanline-sweep 1.6s ease-in-out infinite;
+      }
+      .tf-pill-ad { background: #ede9fe; color: #5b21b6; }
       .tf-scan-beams {
         position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
       }
@@ -403,6 +432,7 @@
     openBtn.setAttribute('data-tf-btn', 'open-anyway');
     openBtn.textContent = isPhishing ? 'OPEN ANYWAY' : 'Open Anyway';
     openBtn.addEventListener('click', () => {
+      previewApprovedKeys.add(extracted.messageKey);
       removeOverlay();
       window.ThreatFusionEmailAdapter.openInboxRow(row, originalTarget);
     });
@@ -716,7 +746,10 @@
 
     const cls = String(data?.classification || 'UNVERIFIED').toUpperCase();
     const isPhishing = cls === 'MALICIOUS' || String(data?.emailClassification || '').toUpperCase() === 'PHISHING';
-    const isSafe = cls === 'SAFE';
+    const isAdvertisement = Boolean(
+      data?.isAdvertisement || String(data?.emailCategory || '').toUpperCase() === 'ADVERTISEMENT'
+    );
+    const isSafe = cls === 'SAFE' && !isAdvertisement;
 
     if (!data?.emailScanningConsent && !isPhishing) {
       banner.style.background = '#eff6ff';
@@ -737,6 +770,10 @@
       banner.style.background = '#fef2f2';
       banner.style.borderColor = '#fca5a5';
       banner.style.color = '#991b1b';
+    } else if (isAdvertisement) {
+      banner.style.background = '#f5f3ff';
+      banner.style.borderColor = '#c4b5fd';
+      banner.style.color = '#5b21b6';
     } else if (isSafe) {
       banner.style.background = '#ecfdf5';
       banner.style.borderColor = '#6ee7b7';
@@ -751,6 +788,8 @@
     const riskTxt = data?.risk_score != null ? ` (Risk ${Number(data.risk_score).toFixed(1)}/100)` : '';
     header.textContent = isPhishing
       ? `[WARNING VIEW] ${escalatedFromPreOpen ? 'Stage B Deep Scan Alert: ' : ''}ThreatFusion AI Warning: Potential Phishing Detected${riskTxt}`
+      : isAdvertisement
+      ? `ThreatFusion AI: Advertisement / Promotional Email${riskTxt}`
       : isSafe
       ? `ThreatFusion AI: Email Appears Legitimate${riskTxt}`
       : `ThreatFusion AI: Could Not Fully Verify Email${riskTxt}`;
@@ -834,16 +873,229 @@
     }
   }
 
+  function removeStage2Overlay() {
+    removeModalById('tf-stage2-overlay');
+  }
+
+  function showStage2ScanningOverlay(extracted) {
+    ensureStyles();
+    removeStage2Overlay();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'tf-stage2-overlay';
+    overlay.setAttribute('id', 'tf-stage2-overlay');
+
+    const card = document.createElement('div');
+    card.className = 'tf-stage2-card';
+
+    const head = document.createElement('div');
+    head.className = 'tf-modal-head';
+    const brand = document.createElement('span');
+    brand.className = 'tf-brand';
+    brand.textContent = 'THREATFUSION AI • STAGE 2';
+    const pill = document.createElement('span');
+    pill.className = 'tf-status-pill tf-pill-scan';
+    pill.textContent = 'DEEP SCANNING EMAIL...';
+    head.appendChild(brand);
+    head.appendChild(pill);
+
+    const scanWrap = document.createElement('div');
+    scanWrap.className = 'tf-stage2-scanwrap';
+    const scanLine = document.createElement('div');
+    scanLine.className = 'tf-stage2-scanline';
+    const scanLabel = document.createElement('span');
+    scanLabel.style.cssText = 'font-size:12px;font-weight:700;color:#7dd3fc;letter-spacing:0.04em;z-index:1;';
+    scanLabel.textContent = 'ANALYSING FULL EMAIL BODY & LINKS';
+    scanWrap.appendChild(scanLine);
+    scanWrap.appendChild(scanLabel);
+
+    const metaBox = document.createElement('div');
+    metaBox.className = 'tf-meta-box';
+    const sLine = document.createElement('div');
+    sLine.textContent = `Sender: ${extracted.sender?.email || extracted.sender?.name || 'Unknown'}`;
+    const subLine = document.createElement('div');
+    subLine.textContent = `Subject: ${extracted.subject || '(No Subject)'}`;
+    metaBox.appendChild(sLine);
+    metaBox.appendChild(subLine);
+
+    const note = document.createElement('div');
+    note.style.cssText = 'font-size:12px;color:#94a3b8;text-align:center;';
+    note.textContent = 'Email content is hidden until Stage-2 deep verification completes.';
+
+    card.appendChild(head);
+    card.appendChild(scanWrap);
+    card.appendChild(metaBox);
+    card.appendChild(note);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  }
+
+  function showStage2DecisionModal(extracted, data, escalated = false) {
+    ensureStyles();
+    removeStage2Overlay();
+
+    const cls = String(data?.classification || 'UNVERIFIED').toUpperCase();
+    const isPhishing = cls === 'MALICIOUS' || String(data?.emailClassification || '').toUpperCase() === 'PHISHING';
+    const isAdvertisement = Boolean(
+      data?.isAdvertisement || String(data?.emailCategory || '').toUpperCase() === 'ADVERTISEMENT'
+    );
+    const isUnavailable = cls === 'SCAN_UNAVAILABLE';
+
+    const overlay = document.createElement('div');
+    overlay.id = 'tf-stage2-overlay';
+    overlay.setAttribute('id', 'tf-stage2-overlay');
+
+    const card = document.createElement('div');
+    card.className = 'tf-stage2-card';
+
+    const head = document.createElement('div');
+    head.className = 'tf-modal-head';
+    const brand = document.createElement('span');
+    brand.className = 'tf-brand';
+    brand.textContent = 'THREATFUSION AI • STAGE 2';
+    const pill = document.createElement('span');
+    pill.className = `tf-status-pill ${
+      isPhishing ? 'tf-pill-danger' : isAdvertisement ? 'tf-pill-ad' : 'tf-pill-warn'
+    }`;
+    pill.textContent = isPhishing
+      ? 'MALICIOUS'
+      : isAdvertisement
+      ? 'ADVERTISEMENT'
+      : isUnavailable
+      ? 'SCAN UNAVAILABLE'
+      : 'UNVERIFIED';
+    head.appendChild(brand);
+    head.appendChild(pill);
+
+    const headline = document.createElement('div');
+    headline.style.cssText = 'font-size:15px;font-weight:700;margin-bottom:8px;';
+    headline.style.color = isPhishing ? '#f87171' : isAdvertisement ? '#c4b5fd' : '#fbbf24';
+    headline.textContent = isPhishing
+      ? 'MALICIOUS EMAIL DETECTED — BLOCKED BEFORE PREVIEW'
+      : isAdvertisement
+      ? 'ADVERTISEMENT / PROMOTIONAL EMAIL DETECTED'
+      : isUnavailable
+      ? 'STAGE 2 SCAN UNAVAILABLE — COULD NOT VERIFY'
+      : 'COULD NOT FULLY VERIFY EMAIL';
+
+    const metaBox = document.createElement('div');
+    metaBox.className = 'tf-meta-box';
+    const riskTxt = data?.risk_score != null ? `${Number(data.risk_score).toFixed(1)}/100` : 'N/A';
+    for (const lineText of [
+      `Sender: ${extracted.sender?.email || extracted.sender?.name || 'Unknown'}`,
+      `Subject: ${extracted.subject || '(No Subject)'}`,
+      `Risk Score: ${riskTxt} | Category: ${data?.emailCategory || cls}`,
+      `Reasons: ${(data?.reasons || ['No details']).slice(0, 3).join(' | ')}`,
+    ]) {
+      const div = document.createElement('div');
+      div.textContent = lineText;
+      metaBox.appendChild(div);
+    }
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'tf-btn-row';
+
+    if (isPhishing || isAdvertisement) {
+      const trashBtn = document.createElement('button');
+      trashBtn.id = 'tf-stage2-move-trash';
+      trashBtn.className = 'tf-btn tf-btn-danger';
+      trashBtn.textContent = 'Move to Trash';
+      let trashArmed = false;
+      trashBtn.addEventListener('click', async () => {
+        if (!trashArmed) {
+          trashArmed = true;
+          trashBtn.textContent = 'Confirm Move to Trash';
+          return;
+        }
+        trashBtn.disabled = true;
+        trashBtn.textContent = 'Moving...';
+        const res = await window.ThreatFusionEmailAdapter.moveOpenEmailToTrash();
+        if (res.ok) {
+          await sendRuntimeMessage({
+            type: 'TF_EMAIL_MOVED_TO_TRASH',
+            meta: {
+              messageKey: extracted.messageKey,
+              sender: extracted.sender?.email || extracted.sender?.name || 'unknown',
+              subject: extracted.subject || '(No Subject)',
+              classification: data?.emailCategory || cls,
+              risk_score: data?.risk_score ?? 0,
+              indicators: data?.reasons || [],
+            },
+          });
+          removeStage2Overlay();
+        } else {
+          trashBtn.disabled = false;
+          trashArmed = false;
+          trashBtn.textContent = 'Move to Trash';
+          const err = document.createElement('div');
+          err.style.cssText = 'color:#f87171;font-size:12px;margin-top:8px;';
+          err.textContent = res.reason;
+          card.appendChild(err);
+        }
+      });
+      btnRow.appendChild(trashBtn);
+    }
+
+    const previewBtn = document.createElement('button');
+    previewBtn.id = 'tf-stage2-preview-anyway';
+    previewBtn.className = isPhishing ? 'tf-btn tf-btn-warn' : 'tf-btn tf-btn-primary';
+    previewBtn.textContent = 'Preview Anyway';
+    previewBtn.addEventListener('click', () => {
+      previewApprovedKeys.add(extracted.messageKey);
+      removeStage2Overlay();
+      renderBanner(extracted.mountTarget, data, escalated);
+      highlightAndGuardSuspiciousLinks(extracted.linkEls, data.linkResults, isPhishing);
+    });
+    btnRow.appendChild(previewBtn);
+
+    const rescanBtn = document.createElement('button');
+    rescanBtn.id = 'tf-stage2-rescan';
+    rescanBtn.className = 'tf-btn tf-btn-ghost';
+    rescanBtn.textContent = 'Rescan Email';
+    rescanBtn.addEventListener('click', () => {
+      lastOpenSignature = '';
+      scanVisibleEmail();
+    });
+    btnRow.appendChild(rescanBtn);
+
+    const backBtn = document.createElement('button');
+    backBtn.id = 'tf-stage2-return-inbox';
+    backBtn.className = 'tf-btn tf-btn-ghost';
+    backBtn.textContent = 'Return to Inbox';
+    backBtn.addEventListener('click', () => {
+      removeStage2Overlay();
+      if (window.location.hash && !window.location.hash.endsWith('#inbox')) {
+        window.location.hash = '#inbox';
+      }
+    });
+    btnRow.appendChild(backBtn);
+
+    card.appendChild(head);
+    card.appendChild(headline);
+    card.appendChild(metaBox);
+    card.appendChild(btnRow);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  }
+
   async function scanVisibleEmail() {
     const adapter = window.ThreatFusionEmailAdapter;
     if (!adapter || !adapter.isSupportedPage()) return;
 
     const extracted = adapter.extractOpenEmail();
-    if (!extracted) return;
+    if (!extracted) {
+      removeStage2Overlay();
+      return;
+    }
 
     const sig = `${extracted.messageKey}::${extracted.subject}::${extracted.body.slice(0, 200)}::${extracted.links.length}`;
     if (sig === lastOpenSignature) return;
     lastOpenSignature = sig;
+
+    const alreadyApproved = previewApprovedKeys.has(extracted.messageKey);
+    if (!alreadyApproved) {
+      showStage2ScanningOverlay(extracted);
+    }
 
     const resp = await sendRuntimeMessage({
       type: 'TF_SCAN_EMAIL',
@@ -858,11 +1110,19 @@
 
     if (!resp?.ok) {
       lastOpenSignature = '';
+      if (!alreadyApproved) {
+        showStage2DecisionModal(extracted, {
+          classification: 'SCAN_UNAVAILABLE',
+          emailCategory: 'SCAN_UNAVAILABLE',
+          reasons: [resp?.error || 'Backend unreachable or timed out.'],
+        });
+      }
       return;
     }
 
     const data = resp.data;
     if (data?.status === 'DISABLED') {
+      removeStage2Overlay();
       const existing = document.getElementById('tf-email-protection-banner');
       if (existing) existing.remove();
       return;
@@ -872,12 +1132,21 @@
     const escalated = prevCls && prevCls !== 'MALICIOUS' && data.classification === 'MALICIOUS';
     rowResultsByKey.set(extracted.messageKey, data);
 
-    renderBanner(extracted.mountTarget, data, Boolean(escalated));
-    highlightAndGuardSuspiciousLinks(
-      extracted.linkEls,
-      data.linkResults,
-      data.classification === 'MALICIOUS' || String(data.emailClassification || '').toUpperCase() === 'PHISHING'
+    const cls = String(data?.classification || 'UNVERIFIED').toUpperCase();
+    const isPhishing = cls === 'MALICIOUS' || String(data?.emailClassification || '').toUpperCase() === 'PHISHING';
+    const isAdvertisement = Boolean(
+      data?.isAdvertisement || String(data?.emailCategory || '').toUpperCase() === 'ADVERTISEMENT'
     );
+    const isSafe = cls === 'SAFE' && !isAdvertisement;
+
+    if (alreadyApproved || isSafe) {
+      removeStage2Overlay();
+      renderBanner(extracted.mountTarget, data, Boolean(escalated));
+      highlightAndGuardSuspiciousLinks(extracted.linkEls, data.linkResults, isPhishing);
+      return;
+    }
+
+    showStage2DecisionModal(extracted, data, Boolean(escalated));
   }
 
   let lastMouseDownRow = null;

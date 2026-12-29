@@ -130,7 +130,11 @@
         .filter((h) => h && (h.startsWith('http://') || h.startsWith('https://')));
       const links = [...new Set([...hrefLinks, ...extractUrlsFromText(body)])];
 
-      const threadEl = document.querySelector('[data-legacy-thread-id]');
+      const threadEl =
+        subjEl?.closest?.('[data-legacy-thread-id]') ||
+        bodyEl?.closest?.('[data-legacy-thread-id]') ||
+        document.querySelector('div[role="main"] [data-legacy-thread-id]') ||
+        document.querySelector('[data-legacy-thread-id]');
       const threadId = threadEl?.getAttribute('data-legacy-thread-id') || '';
       const messageKey = threadId || `gmail_${hashString(`${senderEmail}|${subject}`)}`;
 
@@ -269,6 +273,35 @@
       return confirmed
         ? { ok: true, reason: 'Email moved to Gmail Trash.' }
         : { ok: false, reason: 'Could not verify whether Gmail completed Move to Trash.' };
+    },
+
+    async moveOpenEmailToTrash() {
+      const trashBtn =
+        document.querySelector('[aria-label="Delete"]') ||
+        document.querySelector('[data-tooltip="Delete"]') ||
+        document.querySelector('div[act="10"][role="button"]') ||
+        document.querySelector('button[data-tf-action="move-to-trash"]');
+
+      if (!trashBtn) {
+        return {
+          ok: false,
+          reason: 'Gmail "Delete" (Move to Trash) toolbar button is not accessible.',
+        };
+      }
+
+      trashBtn.click();
+      await new Promise((r) => setTimeout(r, 300));
+      const toastText = (
+        document.querySelector('[role="alert"]')?.textContent ||
+        document.querySelector('.bAq')?.textContent ||
+        ''
+      ).toLowerCase();
+      return {
+        ok: true,
+        reason: toastText.includes('trash') || toastText.includes('deleted')
+          ? 'Email moved to Gmail Trash.'
+          : 'Delete action triggered in Gmail.',
+      };
     },
   };
 })();
