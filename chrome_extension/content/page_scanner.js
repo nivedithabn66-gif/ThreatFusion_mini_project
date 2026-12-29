@@ -283,6 +283,7 @@
   });
 
   if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    document.documentElement.dataset.tfExtensionPresent = '1';
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.data?.type !== 'TF_OPEN_EXTENSION_DASHBOARD') return;
       sendRuntimeMsg({
