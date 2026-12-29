@@ -59,9 +59,24 @@
         50% { top: 94%; opacity: 0.9; }
         100% { top: 4%; opacity: 0.25; }
       }
+      #tf-stage1-overlay {
+        position: fixed; inset: 0; z-index: 2147483645;
+        pointer-events: none;
+        background: rgba(2, 6, 23, 0.22); backdrop-filter: blur(2px);
+        overflow: hidden;
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+      }
+      .tf-stage1-pill {
+        position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+        display: inline-flex; align-items: center; gap: 10px;
+        padding: 9px 18px; border-radius: 999px;
+        background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(56, 189, 248, 0.5);
+        color: #f8fafc; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+        box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+      }
       #tf-preopen-overlay, #tf-preopen-warning-modal, #tf-link-warning-modal {
         position: fixed; inset: 0; z-index: 2147483646;
-        background: rgba(2, 6, 23, 0.42); backdrop-filter: blur(6px);
+        background: #020617;
         display: flex; align-items: center; justify-content: center; padding: 16px;
         font-family: Inter, system-ui, -apple-system, sans-serif;
         overflow: hidden;
@@ -638,9 +653,44 @@
     return scanPromise;
   }
 
+  function showStage1InboxOverlay() {
+    ensureStyles();
+    removeModalById('tf-stage1-overlay');
+    if (!document.body) return;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'tf-stage1-overlay';
+    overlay.setAttribute('id', 'tf-stage1-overlay');
+
+    const beams = document.createElement('div');
+    beams.className = 'tf-scan-beams';
+    for (const cls of ['beam-1', 'beam-2', 'beam-3']) {
+      const line = document.createElement('div');
+      line.className = `tf-scan-line ${cls}`;
+      beams.appendChild(line);
+    }
+
+    const pill = document.createElement('div');
+    pill.className = 'tf-stage1-pill';
+    const spinner = document.createElement('span');
+    spinner.className = 'tf-spinner';
+    const label = document.createElement('span');
+    label.textContent = 'THREATFUSION AI • STAGE 1: SCANNING INBOX...';
+    pill.appendChild(spinner);
+    pill.appendChild(label);
+
+    overlay.appendChild(beams);
+    overlay.appendChild(pill);
+    document.body.appendChild(overlay);
+  }
+
+  function removeStage1InboxOverlay() {
+    removeModalById('tf-stage1-overlay');
+  }
+
   let inboxQueueRunning = false;
   let inboxRescanPending = false;
-  async function scanVisibleInboxRows({ forceRescan = false } = {}) {
+  async function scanVisibleInboxRows({ forceRescan = false, showOverlay = false } = {}) {
     const adapter = window.ThreatFusionEmailAdapter;
     if (!adapter || !adapter.isSupportedPage()) return;
     if (inboxQueueRunning && !forceRescan) {
@@ -652,6 +702,17 @@
       document.querySelectorAll('tr.zA, div[role="row"].zA, tr[role="row"], [data-tf-email-row]')
     );
     if (rows.length === 0) return;
+
+    const shouldShowStage1 = Boolean(
+      showOverlay &&
+        cachedSettings.protectionEnabled &&
+        cachedSettings.autoInboxScanEnabled &&
+        !adapter.extractOpenEmail()
+    );
+    const startedAt = Date.now();
+    if (shouldShowStage1) {
+      showStage1InboxOverlay();
+    }
 
     inboxQueueRunning = true;
     inboxRescanPending = false;
@@ -665,8 +726,17 @@
     }
     try {
       await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      if (shouldShowStage1) {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 900) {
+          await new Promise((r) => setTimeout(r, 900 - elapsed));
+        }
+      }
     } finally {
       inboxQueueRunning = false;
+      if (shouldShowStage1) {
+        removeStage1InboxOverlay();
+      }
       if (inboxRescanPending) {
         inboxRescanPending = false;
         scanVisibleInboxRows({ forceRescan: false });
@@ -1246,7 +1316,7 @@
     lastOpenSignature = '';
     rowResultsByKey.clear();
     rowSigByKey.clear();
-    scanVisibleInboxRows({ forceRescan: true });
+    scanVisibleInboxRows({ forceRescan: true, showOverlay: true });
     scanVisibleEmail();
   });
 
@@ -1275,7 +1345,7 @@
   };
 
   refreshSettings().then(() => {
-    scanVisibleInboxRows();
+    scanVisibleInboxRows({ showOverlay: true });
     scanVisibleEmail();
   });
 
