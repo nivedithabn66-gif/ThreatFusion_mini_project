@@ -175,29 +175,46 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
     const classification = normalizeClassificationLabel(result.classification || result.decision || result.final_decision || 'UNVERIFIED');
     const userLabel = result.user_label || classificationToUserLabel(classification);
     const mlPrediction = result.ml_risk?.prediction || result.ml_prediction || null;
+    const numericRisk = result.risk_score != null ? Number(result.risk_score) : null;
+    const highRiskThreshold = Number(settings.highRiskThreshold ?? 75);
+    const isHighRiskExceeded = Boolean(
+      (settings.blockHighRiskSites ?? true) &&
+        numericRisk !== null &&
+        Number.isFinite(numericRisk) &&
+        numericRisk > highRiskThreshold &&
+        !['SAFE', 'TRUSTED'].includes(classification)
+    );
+
     const blockingReason = classification === 'MALICIOUS'
       ? 'CONFIRMED_MALICIOUS'
       : classification === 'GOVERNMENT_RESTRICTED'
       ? 'GOVERNMENT_RESTRICTION'
+      : isHighRiskExceeded
+      ? 'HIGH_RISK_THRESHOLD_EXCEEDED'
       : classification === 'SUSPICIOUS'
       ? 'SUSPICIOUS_POLICY'
       : classification === 'UNVERIFIED'
       ? 'UNVERIFIED_POLICY'
       : '';
 
-    // 2. Confirmed malicious / approved government restriction => block by policy.
-    // SUSPICIOUS/UNVERIFIED are caution-only by default and must NOT auto-block legitimate/unknown sites.
-    // (Never block legitimate websites just because classification is UNVERIFIED.)
+    // Confirmed MALICIOUS, approved GOVERNMENT_RESTRICTED, or High-Risk (>75%) pages are blocked before preview
     const policyBlocks = Boolean(
       (classification === 'MALICIOUS' && settings.blockMaliciousLinks) ||
-        (classification === 'GOVERNMENT_RESTRICTED' && settings.blockGovernmentRestricted)
+        (classification === 'GOVERNMENT_RESTRICTED' && settings.blockGovernmentRestricted) ||
+        isHighRiskExceeded
     );
     // Never block legitimate/verified-safe decisions.
     const isLegitimate = classification === 'SAFE' || classification === 'TRUSTED';
     const shouldBlock = !isLegitimate && policyBlocks && !isAllowOnceActive(rawUrl);
     const isSuspicious = classification === 'SUSPICIOUS';
     const isUnverified = classification === 'UNVERIFIED';
-    const reasons = result.reasons || (result.reason ? [result.reason] : []);
+    const baseReasons = result.reasons || (result.reason ? [result.reason] : []);
+    const reasons = isHighRiskExceeded
+      ? [
+          `NOT SAFE: Risk score (${numericRisk.toFixed(1)}%) exceeds ${highRiskThreshold}% safety threshold.`,
+          ...baseReasons,
+        ]
+      : baseReasons;
 
     const record = {
       ...result,
@@ -242,10 +259,12 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
     }
 
     if (shouldBlock) {
-      await installDynamicBlockRule(result.url, record);
+      if (!isHighRiskExceeded || classification === 'MALICIOUS' || classification === 'GOVERNMENT_RESTRICTED') {
+        await installDynamicBlockRule(result.url, record);
+      }
       await appendBlockedEvent({
         url: result.url,
-        prediction: classification,
+        prediction: isHighRiskExceeded ? `NOT SAFE (${numericRisk.toFixed(1)}%)` : classification,
         risk_score: result.risk_score,
         model_version: result.model_version,
         reasons,

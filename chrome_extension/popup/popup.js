@@ -44,24 +44,30 @@ function renderTabPrediction(data) {
   }
   const rawCls = data.classification || data.decision || data.prediction || 'NOT SCANNED';
   const cls = String(rawCls).toUpperCase();
-  const userLabel = (cls === 'SAFE' || cls === 'TRUSTED' || cls === 'BENIGN' || cls === 'LEGITIMATE') ? 'LEGITIMATE'
+  const numericRisk = data.risk_score !== null && data.risk_score !== undefined ? Number(data.risk_score) : null;
+  const isHighRisk = numericRisk !== null && Number.isFinite(numericRisk) && numericRisk > 75 && !['SAFE', 'TRUSTED', 'BENIGN', 'LEGITIMATE'].includes(cls);
+  const userLabel = isHighRisk
+    ? `NOT SAFE (${cls})`
+    : (cls === 'SAFE' || cls === 'TRUSTED' || cls === 'BENIGN' || cls === 'LEGITIMATE') ? 'LEGITIMATE'
     : (cls === 'MALICIOUS' || cls === 'PHISHING') ? 'NOT LEGITIMATE'
     : (cls === 'GOVERNMENT_RESTRICTED') ? 'GOVERNMENT RESTRICTED'
     : (cls === 'SUSPICIOUS') ? 'SUSPICIOUS'
     : (cls === 'UNVERIFIED' || cls === 'UNCERTAIN') ? 'UNVERIFIED'
     : rawCls;
   predictionEl.textContent = userLabel;
-  riskEl.textContent = data.risk_score !== null && data.risk_score !== undefined ? `${Number(data.risk_score).toFixed(1)}/100` : '--';
+  riskEl.textContent = numericRisk !== null ? `${numericRisk.toFixed(1)}/100` : '--';
 
-  const isThreat = cls === 'MALICIOUS' || cls === 'GOVERNMENT_RESTRICTED' || cls === 'PHISHING';
-  const isSafe = cls === 'TRUSTED' || cls === 'SAFE' || cls === 'LEGITIMATE' || cls === 'BENIGN';
+  const isThreat = isHighRisk || cls === 'MALICIOUS' || cls === 'GOVERNMENT_RESTRICTED' || cls === 'PHISHING';
+  const isSafe = !isHighRisk && (cls === 'TRUSTED' || cls === 'SAFE' || cls === 'LEGITIMATE' || cls === 'BENIGN');
   predictionEl.style.color = isThreat ? 'var(--danger)' : isSafe ? 'var(--safe)' : 'var(--warn)';
 
   const reasons = Array.isArray(data.reasons) ? data.reasons : [];
   const reasonText = reasons.slice(0, 2).join(' | ');
   const ml = data.ml_risk?.prediction || data.ml_prediction || '';
   const mlNote = ml ? ` (ML: ${ml})` : '';
-  if (cls === 'MALICIOUS' || cls === 'PHISHING') {
+  if (isHighRisk) {
+    reasonsBox.textContent = `NOT SAFE (Risk > 75% — page preview blocked). ${reasonText}${mlNote}`.trim();
+  } else if (cls === 'MALICIOUS' || cls === 'PHISHING') {
     reasonsBox.textContent = `NOT LEGITIMATE (confirmed malicious). ${reasonText}${mlNote}`.trim();
   } else if (cls === 'SUSPICIOUS') {
     reasonsBox.textContent = `SUSPICIOUS (caution). ${reasonText}${mlNote}`.trim();

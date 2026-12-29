@@ -22,6 +22,8 @@ export const DEFAULT_SETTINGS = {
   telemetryEnabled: true,
   blockMaliciousLinks: true,
   blockGovernmentRestricted: true,
+  blockHighRiskSites: true,
+  highRiskThreshold: 75,
   blockSuspiciousSites: false,
   blockUnverifiedSites: false,
   // Legacy default; authoritative seeding is handled by getSettings() migration.

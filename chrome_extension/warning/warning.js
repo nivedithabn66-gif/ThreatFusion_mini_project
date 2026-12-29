@@ -32,6 +32,14 @@ if (classification === 'GOVERNMENT_RESTRICTED' || userLabel === 'GOVERNMENT REST
       (scope ? ` [Scope: ${scope}]` : '') +
       '. This is a legal/official restriction, not a malware classification.';
   }
+} else if (blockingReason === 'HIGH_RISK_THRESHOLD_EXCEEDED') {
+  const headline = document.querySelector('.headline');
+  const lead = document.querySelector('.lead');
+  if (headline) headline.textContent = 'THREATFUSION AI – THIS WEBSITE IS NOT SAFE';
+  if (lead) {
+    lead.textContent =
+      `This page was not previewed because its risk score (${riskScore}%) exceeds the 75% safety threshold.`;
+  }
 }
 
 let parsedDomain = customDomain || 'Unknown Domain';
@@ -53,6 +61,7 @@ document.getElementById('modelVersion').textContent = modelVersion;
 const continueBtn = document.getElementById('continueBtn');
 const allowContinue =
   blockingReason === 'USER_CONFIGURED_BLOCKLIST' ||
+  blockingReason === 'HIGH_RISK_THRESHOLD_EXCEEDED' ||
   blockingReason === 'UNVERIFIED_POLICY' ||
   blockingReason === 'SUSPICIOUS_POLICY' ||
   classification === 'UNVERIFIED' ||

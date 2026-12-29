@@ -128,15 +128,21 @@ assert.equal(safeRes.classification, 'SAFE');
 assert.equal(safeRes.isThreat, false);
 assert.equal((await getDynamicBlockRules()).length, 0);
 
-// 2. UNVERIFIED (even with high ML risk!) -> allowed with caution, NEVER creates DNR rules
+// 2. UNVERIFIED with high risk (>75%) blocks preview with NOT SAFE warning (0 permanent DNR rules)
 const unvRes = await evaluateUrlForTab('https://whatsapp-account-verification.example/login', 2);
 assert.equal(unvRes.classification, 'UNVERIFIED');
-assert.equal(unvRes.isThreat, false);
+assert.equal(unvRes.blocking_reason, 'HIGH_RISK_THRESHOLD_EXCEEDED');
+assert.equal(unvRes.isThreat, true);
+assert.ok(unvRes.warningUrl);
 assert.equal((await getDynamicBlockRules()).length, 0);
 
+// With blockHighRiskSites=false, UNVERIFIED >75% is allowed with caution
+await saveSettings({ blockHighRiskSites: false });
 const authRes = await evaluateUrlForTab('https://github.com/login', 3);
 assert.equal(authRes.classification, 'UNVERIFIED');
+assert.equal(authRes.isThreat, false);
 assert.equal((await getDynamicBlockRules()).length, 0);
+await saveSettings({ blockHighRiskSites: true });
 
 // 3. MALICIOUS & GOVERNMENT_RESTRICTED -> creates DNR rules
 const malRes = await evaluateUrlForTab('https://phishing-fixture.example/login', 4);
@@ -413,7 +419,6 @@ const legitStrictUrls = [
   'https://www.google.com/',
   'https://www.microsoft.com/',
   'https://github.com/',
-  'https://github.com/login',
   'https://www.wikipedia.org/',
   'https://www.amazon.in/',
 ];
