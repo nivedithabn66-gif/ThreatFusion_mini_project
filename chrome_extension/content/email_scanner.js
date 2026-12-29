@@ -861,9 +861,13 @@
     );
   }
 
-  function onDocumentClickCapture(event) {
+  let lastMouseDownRow = null;
+  let lastMouseDownAt = 0;
+
+  function interceptRowActivation(event, { triggerScan = true } = {}) {
     const adapter = window.ThreatFusionEmailAdapter;
     if (!adapter || !adapter.isSupportedPage()) return;
+    if (event.type !== 'click' && event.button !== undefined && event.button !== 0) return;
     const row = adapter.findInboxRowFromTarget(event.target);
     if (!row) return;
     if (row.dataset?.tfBypassIntercept === '1') return;
@@ -880,7 +884,28 @@
     if (typeof event.stopImmediatePropagation === 'function') {
       event.stopImmediatePropagation();
     }
-    handlePreOpenRow(row, event.target);
+    if (triggerScan) {
+      const now = Date.now();
+      if (event.type === 'mousedown') {
+        lastMouseDownRow = row;
+        lastMouseDownAt = now;
+      } else if (event.type === 'click' && lastMouseDownRow === row && now - lastMouseDownAt < 400) {
+        return;
+      }
+      handlePreOpenRow(row, event.target);
+    }
+  }
+
+  function onDocumentPointerDownCapture(event) {
+    interceptRowActivation(event, { triggerScan: false });
+  }
+
+  function onDocumentMouseDownCapture(event) {
+    interceptRowActivation(event, { triggerScan: true });
+  }
+
+  function onDocumentClickCapture(event) {
+    interceptRowActivation(event, { triggerScan: true });
   }
 
   function onDocumentKeydownCapture(event) {
@@ -907,6 +932,8 @@
     handlePreOpenRow(row, row);
   }
 
+  document.addEventListener('pointerdown', onDocumentPointerDownCapture, true);
+  document.addEventListener('mousedown', onDocumentMouseDownCapture, true);
   document.addEventListener('click', onDocumentClickCapture, true);
   document.addEventListener('keydown', onDocumentKeydownCapture, true);
 
