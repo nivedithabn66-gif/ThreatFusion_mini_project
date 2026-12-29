@@ -364,12 +364,27 @@ export async function evaluateEmailPayload({
       await appendScanHistory({
         module: 'email',
         url: `Gmail (${scanScope}): ${(subject || 'Message').slice(0, 50)}`,
-        prediction: res.classification,
+        prediction: res.emailCategory || res.classification,
         risk_score: res.risk_score,
         model_version: res.emailResult?.model_version || (res.linkResults?.[0]?.model_version || 'email_policy_v1'),
         reasons: res.reasons || [],
         timestamp: nowIso,
       });
+
+      if (settings.telemetryEnabled && didScan) {
+        sendEmailTelemetryBackend({
+          messageKey,
+          sender: res.senderEmail || res.senderDisplay || 'unknown',
+          subject: res.subjectPreview || '(No Subject)',
+          classification: res.emailCategory || res.classification,
+          risk_score: res.risk_score || 0,
+          confidence: res.confidence ?? null,
+          indicators: res.reasons || [],
+          action: 'scanned',
+          action_status: scanScope,
+          model_version: res.emailResult?.model_version || 'email_tfidf_lr_v1',
+        }).catch(() => {});
+      }
     }
   }
 

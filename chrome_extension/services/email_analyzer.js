@@ -265,10 +265,44 @@ export async function analyzeEmailContent({
     ? maxLinkRisk
     : null;
 
+  // Derive explainable 7-category verdict (clearly separating ML from heuristics)
+  const combinedLower = `${subject}\n${textToAnalyze}`.toLowerCase();
+  const hasFraudRule = Boolean(
+    signals.senderMismatch ||
+      /\b(wire transfer|gift card|bank account|social security|unpaid invoice|claim your prize|lottery)\b/i.test(combinedLower)
+  );
+  const hasSpamRule = /\b(unsubscribe|promotional offer|limited time deal|click here to claim|free trial)\b/i.test(combinedLower);
+  const hasMisleadingRule = /\b(act now|expires in \d+ hours|final warning|guaranteed winner)\b/i.test(combinedLower);
+
+  let emailCategory = 'UNVERIFIED';
+  if (classification === 'SCAN_UNAVAILABLE') {
+    emailCategory = 'SCAN_UNAVAILABLE';
+  } else if (classification === 'MALICIOUS' || emailClassification === 'PHISHING') {
+    emailCategory = hasFraudRule && !mlIsPhishing ? 'FRAUDULENT' : 'PHISHING';
+  } else if (classification === 'SAFE') {
+    emailCategory = hasSpamRule ? 'SPAM' : 'GENUINE';
+  } else if (hasFraudRule && (signals.senderMismatch || unverifiedLinks.length > 0)) {
+    emailCategory = 'FRAUDULENT';
+  } else if (hasMisleadingRule && unverifiedLinks.length > 0) {
+    emailCategory = 'MISLEADING';
+  } else if (signals.senderMismatch || unverifiedLinks.length > 0) {
+    emailCategory = 'SUSPICIOUS';
+  }
+
+  const checksCompleted = [
+    { id: 'sender', label: 'Sender reputation analysis', completed: Boolean(signals.senderEmail || signals.senderName) },
+    { id: 'content', label: 'Email content analysis', completed: Boolean(emailResult) },
+    { id: 'phishing', label: 'Phishing pattern detection', completed: Boolean(emailResult) },
+    { id: 'fraud', label: 'Fraud and impersonation indicators', completed: true },
+    { id: 'links', label: 'Suspicious link analysis', completed: signals.scannableLinks.length === 0 || linkResults.length > 0 },
+    { id: 'verdict', label: 'Threat classification', completed: classification !== 'SCAN_UNAVAILABLE' },
+  ];
+
   return {
     status: classification === 'SCAN_UNAVAILABLE' ? 'UNAVAILABLE' : 'SCANNED',
     messageKey,
     classification,
+    emailCategory,
     prediction: classification === 'MALICIOUS' ? 'PHISHING' : classification === 'SAFE' ? 'LEGITIMATE' : classification,
     emailClassification,
     urlClassification,
@@ -279,6 +313,8 @@ export async function analyzeEmailContent({
     senderDomain: signals.senderDomain,
     subjectPreview: String(subject || '(No Subject)').slice(0, 120),
     keywordSignals: signals.keywordSignals,
+    checksCompleted,
+    confidence: emailResult?.confidence ?? null,
     risk_score: riskScore,
     reasons: [...new Set(reasons)].slice(0, 6),
     emailResult,
