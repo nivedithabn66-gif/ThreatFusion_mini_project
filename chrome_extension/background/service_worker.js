@@ -6,9 +6,10 @@ import {
   checkBackendHealth,
   fetchIncidentsBackend,
   fetchOverviewBackend,
+  markNotLegitimateBackend,
   reportFalsePositiveBackend,
 } from '../services/api_client.js';
-import { getEmailStats, getSettings, getTabStatus, saveSettings } from '../services/storage_service.js';
+import { clearCachedUrlForHost, getEmailStats, getSettings, getTabStatus, normalizeDomainEntry, saveSettings } from '../services/storage_service.js';
 import { initNavigationMonitor } from './navigation_monitor.js';
 import { evaluateEmailPayload, evaluateUrlForTab, markUrlAllowOnce, recordEmailMovedToSpam, recordEmailMovedToTrash } from './protection_manager.js';
 import { clearAllDynamicRules, getDynamicBlockRules, installTemporaryAllowRule, pruneExpiredTemporaryAllowRules, syncAllBlockingRules } from './rule_manager.js';
@@ -154,7 +155,51 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             url: message.url,
             notes: message.notes || '',
           });
+          await clearCachedUrlForHost(message.url);
+          markUrlAllowOnce(message.url);
+          await installTemporaryAllowRule(message.url);
           sendResponse({ ok: true, data: res });
+          break;
+        }
+        case 'TF_MARK_NOT_LEGIT': {
+          let backendRes = null;
+          try {
+            backendRes = await markNotLegitimateBackend({
+              url: message.url,
+              notes: message.notes || 'User marked website as Not Legitimate from extension popup.',
+            });
+          } catch {
+            backendRes = null;
+          }
+          await clearCachedUrlForHost(message.url);
+          try {
+            const parsedHost = new URL(message.url).hostname;
+            const entry = normalizeDomainEntry({ domain: parsedHost, includeSubdomains: false });
+            if (entry) {
+              const curSettings = await getSettings();
+              const existing = Array.isArray(curSettings.customBlockedDomains) ? curSettings.customBlockedDomains : [];
+              if (!existing.some((d) => d.domain === entry.domain)) {
+                await saveSettings({ customBlockedDomains: [...existing, entry] });
+              }
+            }
+          } catch {
+            // Invalid URL hostname
+          }
+          await syncAllBlockingRules();
+          const tabId = message.tabId ?? sender?.tab?.id ?? null;
+          const evalRes = await evaluateUrlForTab(message.url, tabId, {
+            includeExplanation: false,
+            actionType: 'user_mark_not_legit',
+            forceRescan: true,
+          });
+          if (tabId !== null && evalRes?.warningUrl) {
+            try {
+              await chrome.tabs.update(tabId, { url: evalRes.warningUrl });
+            } catch {
+              // Tab unavailable
+            }
+          }
+          sendResponse({ ok: true, data: evalRes, backend: backendRes });
           break;
         }
         case 'TF_GET_SOC_SUMMARY': {
@@ -163,6 +208,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             fetchIncidentsBackend(),
           ]);
           sendResponse({ ok: true, data: { overview, incidents: incidents.incidents || [] } });
+          break;
+        }
+        case 'TF_OPEN_EXTENSION_DASHBOARD': {
+          const targetPath = message?.target === 'email'
+            ? 'dashboard/dashboard.html#email'
+            : 'dashboard/dashboard.html';
+          await chrome.tabs.create({ url: chrome.runtime.getURL(targetPath) });
+          sendResponse({ ok: true });
           break;
         }
         default:

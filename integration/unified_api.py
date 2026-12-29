@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
-from flask import Blueprint, Flask, Response, jsonify, request
+from flask import Blueprint, Flask, Response, jsonify, redirect, request, send_from_directory
 
 from integration.copilot.copilot_service import copilot_bp
 from integration.explainability.email_explainer import explain_email_prediction
@@ -162,6 +162,24 @@ def create_unified_app() -> Flask:
                 "modules": statuses,
             }
         ), 200
+
+    @app.route("/extension-dashboard", methods=["GET"])
+    @app.route("/extension-dashboard/", methods=["GET"])
+    def extension_dashboard_index():
+        return redirect("/extension-dashboard/dashboard/dashboard.html")
+
+    @app.route("/extension-dashboard/<path:filename>", methods=["GET"])
+    def extension_dashboard_files(filename: str):
+        return send_from_directory(PROJECT_ROOT / "chrome_extension", filename)
+
+    @app.route("/email-dashboard", methods=["GET"])
+    @app.route("/email-dashboard/", methods=["GET"])
+    def email_dashboard_index():
+        return redirect("/email-dashboard/dashboard.html")
+
+    @app.route("/email-dashboard/<path:filename>", methods=["GET"])
+    def email_dashboard_files(filename: str):
+        return send_from_directory(PROJECT_ROOT / "email_scanning_dashboard", filename)
 
     @app.route("/api/health", methods=["GET"])
     def unified_health():

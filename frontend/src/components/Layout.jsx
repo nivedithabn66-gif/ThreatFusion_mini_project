@@ -143,6 +143,22 @@ export default function Layout({ activePage, onNavigate, children }) {
           <div className="tf-reference-menu"><button type="button" aria-expanded={openPopover === 'system'} onClick={() => setOpenPopover(openPopover === 'system' ? null : 'system')}>System <ChevronDown size={13}/></button>{dropdown('system', NAV_GROUPS[3].items)}</div>
         </nav>
         <div className="tf-reference-actions" ref={controlsRef}>
+          <button
+            type="button"
+            className="tf-reference-status"
+            onClick={() => {
+              setOpenPopover(null);
+              if (document.documentElement.dataset.tfExtensionPresent === '1') {
+                window.postMessage({ type: 'TF_OPEN_EXTENSION_DASHBOARD', target: 'url' }, window.location.origin);
+              } else {
+                window.open('http://127.0.0.1:5000/extension-dashboard/dashboard.html', '_blank', 'noopener,noreferrer');
+              }
+            }}
+            title="Open Chrome Extension Browser Protection Console"
+          >
+            <Globe size={14} />
+            Chrome Extension
+          </button>
           <button type="button" className="tf-reference-status" onClick={refreshHealth} title={`${activeModulesReady}/3 ML engines available`}><i className={health.status === 'healthy' ? 'online' : 'offline'}/>{statusText}</button>
           <div className="tf-reference-menu"><button type="button" className="tf-reference-icon" aria-label={`Notifications (${notifications.length})`} onClick={() => setOpenPopover(openPopover === 'notifications' ? null : 'notifications')}><Bell size={16}/>{notifications.length > 0 && <b>{notifications.length}</b>}</button>
             {openPopover === 'notifications' && <div className="tf-reference-dropdown tf-reference-notifications"><strong>Notifications</strong>{notifications.length ? notifications.map((item) => <button type="button" key={item.id} onClick={() => item.action === 'auth' ? (setOpenPopover(null), openAuthModal()) : handleSelectPage(item.target || 'health')}><b>{item.title}</b><small>{item.detail}</small></button>) : <p>No active notifications.</p>}</div>}
