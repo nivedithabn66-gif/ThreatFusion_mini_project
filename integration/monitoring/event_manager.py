@@ -39,3 +39,57 @@ def get_monitoring_feed():
         events = filtered
 
     return jsonify({"events": events, "count": len(events), "source": "submitted_scan_events"}), 200
+
+
+@monitoring_bp.route("/api/monitoring/email-summary", methods=["GET"])
+def get_email_security_summary():
+    """Return real-time email security counts and recent activity from SQLite scan_events."""
+    email_events = db.list_scan_events(limit=200, module="email")
+    ext_events = db.list_scan_events(limit=200, module="email_extension")
+    combined = sorted(
+        email_events + ext_events,
+        key=lambda e: str(e.get("timestamp") or ""),
+        reverse=True,
+    )
+
+    counts = {
+        "total_emails_scanned": 0,
+        "genuine_emails": 0,
+        "phishing_emails": 0,
+        "spam_emails": 0,
+        "fraud_indicators": 0,
+        "suspicious_emails": 0,
+        "moved_to_spam": 0,
+        "moved_to_trash": 0,
+        "unverified_emails": 0,
+    }
+    for e in combined:
+        pred = str(e.get("prediction") or "").upper()
+        atk = str(e.get("attack_type") or "").lower()
+        if atk == "moved_to_spam":
+            counts["moved_to_spam"] += 1
+            continue
+        if atk == "moved_to_trash":
+            counts["moved_to_trash"] += 1
+            continue
+        counts["total_emails_scanned"] += 1
+        if pred in {"GENUINE", "LEGITIMATE", "BENIGN", "SAFE"}:
+            counts["genuine_emails"] += 1
+        elif pred in {"PHISHING", "MALICIOUS"}:
+            counts["phishing_emails"] += 1
+        elif pred == "SPAM":
+            counts["spam_emails"] += 1
+        elif pred == "FRAUDULENT":
+            counts["fraud_indicators"] += 1
+        elif pred in {"SUSPICIOUS", "MISLEADING"}:
+            counts["suspicious_emails"] += 1
+        else:
+            counts["unverified_emails"] += 1
+
+    return jsonify(
+        {
+            "summary": counts,
+            "recent_activity": combined[:20],
+            "source": "submitted_scan_events",
+        }
+    ), 200
