@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { io } from 'socket.io-client';
 import { AlertCircle, Radio, RefreshCw, ShieldAlert } from 'lucide-react';
-import { fetchIntelligenceOverview, fetchMonitoringFeed } from '../services/api';
+import { fetchEmailSecuritySummary, fetchIntelligenceOverview, fetchMonitoringFeed } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 function deriveSeverity(evt) {
@@ -24,6 +24,7 @@ export default function LiveSocPage() {
   const { authenticated, authRequired } = useAuth();
   const [events, setEvents] = useState([]);
   const [overview, setOverview] = useState(null);
+  const [emailSummary, setEmailSummary] = useState(null);
   const [moduleFilter, setModuleFilter] = useState('all');
   const [severityFilter, setSeverityFilter] = useState('all');
   const [connected, setConnected] = useState(false);
@@ -34,12 +35,14 @@ export default function LiveSocPage() {
     setLoading(true);
     setError(null);
     try {
-      const [feedData, ovData] = await Promise.all([
+      const [feedData, ovData, emailData] = await Promise.all([
         fetchMonitoringFeed(moduleFilter, severityFilter),
         fetchIntelligenceOverview().catch(() => null),
+        fetchEmailSecuritySummary().catch(() => null),
       ]);
       setEvents(feedData.events || []);
       if (ovData) setOverview(ovData);
+      if (emailData) setEmailSummary(emailData);
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Failed to load SOC monitoring feed.');
     } finally {
@@ -72,6 +75,9 @@ export default function LiveSocPage() {
 
     socket.on('soc:new_scan', (payload) => {
       if (!payload) return;
+      if (payload.module === 'email' || payload.module === 'email_extension') {
+        fetchEmailSecuritySummary().then((d) => d && setEmailSummary(d)).catch(() => {});
+      }
       if (moduleFilter !== 'all' && payload.module !== moduleFilter) return;
       const sev = deriveSeverity(payload);
       if (severityFilter !== 'all' && sev !== severityFilter) return;
@@ -176,6 +182,33 @@ export default function LiveSocPage() {
           <div className="kpi-value" style={{ color: 'var(--status-danger)' }}>{threatCount}</div>
         </div>
       </div>
+
+      {emailSummary?.summary && (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Gmail &amp; Email Security Telemetry</h2>
+            <span className="badge badge-info">Real-Time SocketIO Synced</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10 }}>
+            {[
+              ['Emails Scanned', emailSummary.summary.total_emails_scanned],
+              ['Genuine', emailSummary.summary.genuine_emails],
+              ['Phishing', emailSummary.summary.phishing_emails],
+              ['Spam', emailSummary.summary.spam_emails],
+              ['Fraud Indicators', emailSummary.summary.fraud_indicators],
+              ['Suspicious', emailSummary.summary.suspicious_emails],
+              ['Moved to Spam', emailSummary.summary.moved_to_spam],
+              ['Moved to Trash', emailSummary.summary.moved_to_trash],
+              ['Unverified', emailSummary.summary.unverified_emails],
+            ].map(([lbl, val]) => (
+              <div key={lbl} style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border-color)', background: 'var(--bg-card-solid)' }}>
+                <div style={{ fontSize: 11, opacity: 0.75 }}>{lbl}</div>
+                <div style={{ fontSize: 18, fontWeight: 700 }}>{val ?? 0}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Live Detection Stream */}
       <div className="card">
