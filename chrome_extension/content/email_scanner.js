@@ -54,7 +54,7 @@
       @keyframes tf-spin { to { transform: rotate(360deg); } }
       #tf-preopen-overlay, #tf-preopen-warning-modal, #tf-link-warning-modal {
         position: fixed; inset: 0; z-index: 2147483646;
-        background: rgba(15, 23, 42, 0.62); backdrop-filter: blur(4px);
+        background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(8px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
         font-family: Inter, system-ui, -apple-system, sans-serif;
       }
@@ -158,6 +158,9 @@
     } else if (classification === 'MALICIOUS') {
       badge.style.background = '#fee2e2';
       badge.style.color = '#991b1b';
+    } else if (classification === 'SUSPICIOUS') {
+      badge.style.background = '#ffedd5';
+      badge.style.color = '#9a3412';
     } else {
       badge.style.background = '#fef3c7';
       badge.style.color = '#92400e';
@@ -240,19 +243,22 @@
 
     const cls = String(result?.classification || 'SCAN_UNAVAILABLE').toUpperCase();
     const emailCls = String(result?.emailClassification || '').toUpperCase();
-    const isSafe = cls === 'SAFE';
-    const isPhishing = cls === 'MALICIOUS' || emailCls === 'PHISHING';
+    const emailCat = String(result?.emailCategory || cls).toUpperCase();
+    const isSafe = cls === 'SAFE' && emailCat !== 'SPAM';
+    const isPhishing = cls === 'MALICIOUS' || emailCls === 'PHISHING' || emailCat === 'FRAUDULENT';
+    const isSuspicious = !isPhishing && (cls === 'SUSPICIOUS' || emailCat === 'MISLEADING' || emailCat === 'SPAM');
     const isConsentRequired = emailCls === 'CONSENT_REQUIRED' && !isPhishing;
     const isUnavailable = cls === 'SCAN_UNAVAILABLE';
 
     if (isSafe) {
       const safeOverlay = document.createElement('div');
       safeOverlay.id = 'tf-preopen-overlay';
+      safeOverlay.setAttribute('id', 'tf-preopen-overlay');
       const modal = document.createElement('div');
       modal.className = 'tf-modal';
       const msg = document.createElement('div');
       msg.style.cssText = 'font-weight:700;color:#16a34a;font-size:15px;';
-      msg.textContent = 'SAFE — Email verified as legitimate';
+      msg.textContent = 'EMAIL VERIFIED – NO SIGNIFICANT THREATS DETECTED';
       modal.appendChild(msg);
       safeOverlay.appendChild(modal);
       document.body.appendChild(safeOverlay);
@@ -277,7 +283,9 @@
     const pill = document.createElement('span');
     pill.className = `tf-status-pill ${isPhishing ? 'tf-pill-danger' : 'tf-pill-warn'}`;
     pill.textContent = isPhishing
-      ? 'PHISHING / MALICIOUS'
+      ? `${emailCat} / MALICIOUS`
+      : isSuspicious
+      ? `${emailCat} WARNING`
       : isConsentRequired
       ? 'CONSENT REQUIRED'
       : isUnavailable
@@ -290,16 +298,19 @@
     headline.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:8px;';
     if (isPhishing) {
       headline.style.color = '#dc2626';
-      headline.textContent = 'THREATFUSION AI WARNING: Potential Phishing Email';
+      headline.textContent = 'THREATFUSION AI WARNING: THREAT DETECTED – THIS EMAIL MAY BE UNSAFE';
+    } else if (isSuspicious) {
+      headline.style.color = '#ea580c';
+      headline.textContent = 'CAUTION – THIS EMAIL REQUIRES YOUR ATTENTION';
     } else if (isConsentRequired) {
       headline.style.color = '#2563eb';
       headline.textContent = 'CONSENT REQUIRED: Enable Email Content Scanning';
     } else if (isUnavailable) {
       headline.style.color = '#d97706';
-      headline.textContent = 'EMAIL SCANNING UNAVAILABLE (SCAN UNAVAILABLE)';
+      headline.textContent = 'EMAIL SCAN UNAVAILABLE – VERIFICATION COULD NOT BE COMPLETED. (SCAN UNAVAILABLE)';
     } else {
       headline.style.color = '#d97706';
-      headline.textContent = 'THREATFUSION AI COULD NOT FULLY VERIFY THIS EMAIL. (UNVERIFIED)';
+      headline.textContent = 'EMAIL COULD NOT BE FULLY VERIFIED (UNVERIFIED)';
     }
 
     const scopeNote = document.createElement('div');
@@ -364,7 +375,7 @@
     });
     btnRow.appendChild(openBtn);
 
-    if (isPhishing || cls === 'UNVERIFIED') {
+    if (isPhishing || isSuspicious || cls === 'UNVERIFIED') {
       const spamBtn = document.createElement('button');
       spamBtn.id = 'tf-btn-move-spam';
       spamBtn.setAttribute('id', 'tf-btn-move-spam');
@@ -382,7 +393,17 @@
         spamBtn.textContent = 'Moving...';
         const moveRes = await window.ThreatFusionEmailAdapter.moveRowToSpam(row);
         if (moveRes.ok) {
-          await sendRuntimeMessage({ type: 'TF_EMAIL_MOVED_TO_SPAM' });
+          await sendRuntimeMessage({
+            type: 'TF_EMAIL_MOVED_TO_SPAM',
+            meta: {
+              messageKey: extracted.messageKey,
+              sender: extracted.sender?.email || extracted.sender?.name || 'unknown',
+              subject: extracted.subject || '(No Subject)',
+              classification: emailCat,
+              risk_score: result?.risk_score ?? 0,
+              indicators: reasons,
+            },
+          });
           removeOverlay();
         } else {
           spamBtn.disabled = false;
@@ -395,6 +416,49 @@
         }
       });
       btnRow.appendChild(spamBtn);
+
+      if (isPhishing || isSuspicious) {
+        const trashBtn = document.createElement('button');
+        trashBtn.id = 'tf-btn-move-trash';
+        trashBtn.setAttribute('id', 'tf-btn-move-trash');
+        trashBtn.className = 'tf-btn tf-btn-ghost';
+        trashBtn.setAttribute('data-tf-btn', 'move-to-trash');
+        trashBtn.textContent = 'MOVE TO TRASH';
+        let trashArmed = false;
+        trashBtn.addEventListener('click', async () => {
+          if (!trashArmed) {
+            trashArmed = true;
+            trashBtn.textContent = 'CONFIRM MOVE TO TRASH';
+            return;
+          }
+          trashBtn.disabled = true;
+          trashBtn.textContent = 'Moving...';
+          const moveRes = await window.ThreatFusionEmailAdapter.moveRowToTrash(row);
+          if (moveRes.ok) {
+            await sendRuntimeMessage({
+              type: 'TF_EMAIL_MOVED_TO_TRASH',
+              meta: {
+                messageKey: extracted.messageKey,
+                sender: extracted.sender?.email || extracted.sender?.name || 'unknown',
+                subject: extracted.subject || '(No Subject)',
+                classification: emailCat,
+                risk_score: result?.risk_score ?? 0,
+                indicators: reasons,
+              },
+            });
+            removeOverlay();
+          } else {
+            trashBtn.disabled = false;
+            trashArmed = false;
+            trashBtn.textContent = 'MOVE TO TRASH';
+            const errNote = document.createElement('div');
+            errNote.style.cssText = 'color:#dc2626;font-size:12px;margin-top:8px;';
+            errNote.textContent = moveRes.reason;
+            modal.appendChild(errNote);
+          }
+        });
+        btnRow.appendChild(trashBtn);
+      }
     }
 
     const cancelBtn = document.createElement('button');
