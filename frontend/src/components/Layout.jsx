@@ -148,10 +148,20 @@ export default function Layout({ activePage, onNavigate, children }) {
             className="tf-reference-status"
             onClick={() => {
               setOpenPopover(null);
+              const fallbackUrl = 'http://127.0.0.1:5000/extension-dashboard/dashboard/dashboard.html';
               if (document.documentElement.dataset.tfExtensionPresent === '1') {
+                const onAck = (ev) => {
+                  if (ev.source === window && ev.data?.type === 'TF_OPEN_EXTENSION_DASHBOARD_ACK') {
+                    window.removeEventListener('message', onAck);
+                    if (!ev.data.ok) {
+                      window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+                    }
+                  }
+                };
+                window.addEventListener('message', onAck);
                 window.postMessage({ type: 'TF_OPEN_EXTENSION_DASHBOARD', target: 'url' }, window.location.origin);
               } else {
-                window.open('http://127.0.0.1:5000/extension-dashboard/dashboard.html', '_blank', 'noopener,noreferrer');
+                window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
               }
             }}
             title="Open Chrome Extension Browser Protection Console"
