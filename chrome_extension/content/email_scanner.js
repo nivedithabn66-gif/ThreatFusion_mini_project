@@ -77,36 +77,42 @@
       }
       #tf-preopen-overlay, #tf-preopen-warning-modal, #tf-link-warning-modal {
         position: fixed; inset: 0; z-index: 2147483646;
-        background: #020617;
-        display: flex; align-items: center; justify-content: center; padding: 16px;
-        font-family: Inter, system-ui, -apple-system, sans-serif;
+        background: #fef2f2;
+        display: flex; align-items: center; justify-content: center; padding: 20px;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         overflow: hidden;
       }
       #tf-stage2-overlay {
         position: fixed; inset: 0; z-index: 2147483647;
-        background: #020617;
-        display: flex; align-items: center; justify-content: center; padding: 16px;
-        font-family: Inter, system-ui, -apple-system, sans-serif;
+        background: #fef2f2;
+        display: flex; align-items: center; justify-content: center; padding: 20px;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         overflow: hidden;
       }
       .tf-stage2-card {
         position: relative; overflow: hidden;
-        width: 100%; max-width: 520px; border-radius: 14px; padding: 24px;
-        background: #0f172a; color: #f8fafc; border: 1px solid #1e293b;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+        width: 100%; max-width: 560px; border-radius: 16px; padding: 28px;
+        background: #ffffff; color: #0f172a; border: 2px solid rgba(220, 38, 38, 0.25);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.14);
+      }
+      .tf-stage2-card .tf-brand {
+        color: #dc2626;
       }
       .tf-stage2-card .tf-meta-box {
-        background: #1e293b; border-color: #334155; color: #e2e8f0;
+        background: #f8fafc; border: 1px solid rgba(220, 38, 38, 0.25); color: #0f172a;
+      }
+      .tf-stage2-card .tf-btn-ghost {
+        background: #f8fafc; border: 1px solid rgba(220, 38, 38, 0.25); color: #0f172a;
       }
       .tf-stage2-scanwrap {
         position: relative; height: 56px; margin: 14px 0; border-radius: 10px;
-        background: #0b1120; border: 1px solid #1e293b; overflow: hidden;
+        background: #f8fafc; border: 1px solid rgba(220, 38, 38, 0.25); overflow: hidden;
         display: flex; align-items: center; justify-content: center;
       }
       .tf-stage2-scanline {
         position: absolute; left: 0; right: 0; height: 3px;
-        background: linear-gradient(90deg, transparent 0%, #38bdf8 50%, transparent 100%);
-        box-shadow: 0 0 14px 3px rgba(56, 189, 248, 0.65);
+        background: linear-gradient(90deg, transparent 0%, #dc2626 50%, transparent 100%);
+        box-shadow: 0 0 14px 3px rgba(220, 38, 38, 0.45);
         animation: tf-scanline-sweep 1.6s ease-in-out infinite;
       }
       .tf-pill-ad { background: #ede9fe; color: #5b21b6; }
@@ -123,13 +129,16 @@
       .tf-scan-line.beam-3 { animation-delay: -1.45s; opacity: 0.35; height: 1px; }
       .tf-modal {
         position: relative; z-index: 1;
-        width: 100%; max-width: 520px; border-radius: 14px; padding: 22px;
-        background: rgba(255, 255, 255, 0.92); color: #0f172a; border: 1px solid rgba(203, 213, 225, 0.85);
-        box-shadow: 0 20px 50px rgba(2, 6, 23, 0.35);
+        width: 100%; max-width: 560px; border-radius: 16px; padding: 28px;
+        background: #ffffff; color: #0f172a; border: 2px solid rgba(220, 38, 38, 0.25);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.14);
       }
-      @media (prefers-color-scheme: dark) {
-        .tf-modal { background: rgba(15, 23, 42, 0.92); color: #f8fafc; border-color: #334155; }
-        .tf-meta-box { background: #1e293b !important; border-color: #334155 !important; }
+      .tf-modal .tf-brand { color: #dc2626; }
+      .tf-modal .tf-meta-box {
+        background: #f8fafc; border: 1px solid rgba(220, 38, 38, 0.25); color: #0f172a;
+      }
+      .tf-modal .tf-btn-ghost {
+        background: #f8fafc; border: 1px solid rgba(220, 38, 38, 0.25); color: #0f172a;
       }
       .tf-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
       .tf-brand { font-size: 13px; font-weight: 800; letter-spacing: 0.08em; color: #2563eb; }
@@ -975,7 +984,7 @@
     const scanLine = document.createElement('div');
     scanLine.className = 'tf-stage2-scanline';
     const scanLabel = document.createElement('span');
-    scanLabel.style.cssText = 'font-size:12px;font-weight:700;color:#7dd3fc;letter-spacing:0.04em;z-index:1;';
+    scanLabel.style.cssText = 'font-size:12px;font-weight:700;color:#dc2626;letter-spacing:0.04em;z-index:1;';
     scanLabel.textContent = 'ANALYSING FULL EMAIL BODY & LINKS';
     scanWrap.appendChild(scanLine);
     scanWrap.appendChild(scanLabel);
@@ -990,7 +999,7 @@
     metaBox.appendChild(subLine);
 
     const note = document.createElement('div');
-    note.style.cssText = 'font-size:12px;color:#94a3b8;text-align:center;';
+    note.style.cssText = 'font-size:12px;color:#475569;text-align:center;';
     note.textContent = 'Email content is hidden until Stage-2 deep verification completes.';
 
     card.appendChild(head);
@@ -1039,8 +1048,7 @@
     head.appendChild(pill);
 
     const headline = document.createElement('div');
-    headline.style.cssText = 'font-size:15px;font-weight:700;margin-bottom:8px;';
-    headline.style.color = isPhishing ? '#f87171' : isAdvertisement ? '#c4b5fd' : '#fbbf24';
+    headline.style.cssText = 'font-size:18px;font-weight:800;margin-bottom:8px;color:#dc2626;';
     headline.textContent = isPhishing
       ? 'MALICIOUS EMAIL DETECTED — BLOCKED BEFORE PREVIEW'
       : isAdvertisement
