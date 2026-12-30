@@ -9,7 +9,16 @@ import {
   markNotLegitimateBackend,
   reportFalsePositiveBackend,
 } from '../services/api_client.js';
-import { clearCachedUrlForHost, getEmailStats, getSettings, getTabStatus, normalizeDomainEntry, saveSettings } from '../services/storage_service.js';
+import {
+  addFalsePositiveAllowlistEntry,
+  clearCachedUrlForHost,
+  getEmailStats,
+  getSettings,
+  getTabStatus,
+  normalizeDomainEntry,
+  removeFalsePositiveAllowlistEntry,
+  saveSettings,
+} from '../services/storage_service.js';
 import { initNavigationMonitor } from './navigation_monitor.js';
 import { evaluateEmailPayload, evaluateUrlForTab, markUrlAllowOnce, recordEmailMovedToSpam, recordEmailMovedToTrash } from './protection_manager.js';
 import { clearAllDynamicRules, getDynamicBlockRules, installTemporaryAllowRule, pruneExpiredTemporaryAllowRules, syncAllBlockingRules } from './rule_manager.js';
@@ -151,13 +160,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           break;
         }
         case 'TF_REPORT_FP': {
-          const res = await reportFalsePositiveBackend({
-            url: message.url,
-            notes: message.notes || '',
-          });
+          let res = { status: 'saved_locally' };
+          try {
+            res = await reportFalsePositiveBackend({
+              url: message.url,
+              notes: message.notes || '',
+            });
+          } catch {
+            res = { status: 'saved_locally' };
+          }
+          await addFalsePositiveAllowlistEntry(message.url);
           await clearCachedUrlForHost(message.url);
+          await syncAllBlockingRules();
           markUrlAllowOnce(message.url);
           await installTemporaryAllowRule(message.url);
+          await evaluateUrlForTab(message.url, sender?.tab?.id ?? null, {
+            includeExplanation: false,
+            actionType: 'false_positive_allow',
+            forceRescan: true,
+          });
           sendResponse({ ok: true, data: res });
           break;
         }
@@ -171,6 +192,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           } catch {
             backendRes = null;
           }
+          await removeFalsePositiveAllowlistEntry(message.url);
           await clearCachedUrlForHost(message.url);
           try {
             const parsedHost = new URL(message.url).hostname;

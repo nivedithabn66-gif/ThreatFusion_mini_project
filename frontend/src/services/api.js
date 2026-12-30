@@ -184,7 +184,28 @@ export async function fetchHealth() {
 
 export async function scanUrl(url) {
   try {
-    const { data } = await apiClient.post('/api/url/scan', { url });
+    const [scanRes, verifyRes] = await Promise.allSettled([
+      apiClient.post('/api/url/scan', { url }),
+      apiClient.post('/api/url/verify', { url }),
+    ]);
+    if (scanRes.status === 'rejected') {
+      throw scanRes.reason;
+    }
+    const data = { ...scanRes.value.data };
+    if (verifyRes.status === 'fulfilled' && verifyRes.value?.data) {
+      const v = verifyRes.value.data;
+      const vCls = String(v.classification || '').toUpperCase();
+      data.classification = vCls;
+      data.verification = v;
+      if (vCls === 'MALICIOUS' || vCls === 'GOVERNMENT_RESTRICTED') {
+        data.prediction = vCls === 'MALICIOUS' ? 'PHISHING' : vCls;
+        data.risk_score = Math.max(Number(data.risk_score || 0), Number(v.ml_risk?.risk_score ?? 100));
+        if (v.reason) data.reasons = [v.reason, ...(data.reasons || [])];
+      } else if ((vCls === 'UNVERIFIED' || vCls === 'SUSPICIOUS') && ['BENIGN', 'LEGITIMATE'].includes(String(data.prediction || '').toUpperCase())) {
+        data.prediction = vCls;
+        if (v.reason) data.reasons = [v.reason, ...(data.reasons || [])];
+      }
+    }
     return data;
   } catch (err) {
     throw new Error(extractErrorMessage(err));

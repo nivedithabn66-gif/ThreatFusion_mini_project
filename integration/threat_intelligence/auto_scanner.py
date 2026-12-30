@@ -26,6 +26,7 @@ from integration.monitoring.event_manager import emit_scan_and_incident_updates
 from integration.response_formatter import adapt_scan_response
 from integration.storage.db import list_tested_samples, save_tested_sample, update_tested_sample_label
 from integration.threat_intelligence.incident_manager import process_scan_for_intelligence
+from integration.verification.decision_engine import verify_website
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 _PREDICTORS: Dict[str, Callable[[Any], Dict[str, Any]]] = {}
@@ -133,6 +134,22 @@ def scan_auto():
             raw_res = _call_module_predictor("url", parsed_payload)
             scan_result = adapt_scan_response(raw_res, "url")
             try:
+                verify_res = verify_website(parsed_payload)
+                v_cls = str(verify_res.get("classification") or "").upper()
+                v_reason = str(verify_res.get("reason") or "").strip()
+                if v_cls in {"MALICIOUS", "GOVERNMENT_RESTRICTED"}:
+                    scan_result["prediction"] = "PHISHING" if v_cls == "MALICIOUS" else v_cls
+                    v_risk = float((verify_res.get("ml_risk") or {}).get("risk_score") or 100.0)
+                    scan_result["risk_score"] = max(float(scan_result.get("risk_score") or 0.0), v_risk)
+                    if v_reason:
+                        scan_result["reasons"] = [v_reason, *(scan_result.get("reasons") or [])]
+                elif v_cls in {"UNVERIFIED", "SUSPICIOUS"} and str(scan_result.get("prediction", "")).upper() in {"BENIGN", "LEGITIMATE"}:
+                    scan_result["prediction"] = v_cls
+                    if v_reason:
+                        scan_result["reasons"] = [v_reason, *(scan_result.get("reasons") or [])]
+            except Exception:
+                pass
+            try:
                 explanation = explain_url_prediction(parsed_payload)
             except Exception:
                 explanation = None
@@ -156,6 +173,25 @@ def scan_auto():
                 combined = str(parsed_payload)
             raw_res = _call_module_predictor("email", combined)
             scan_result = adapt_scan_response(raw_res, "email")
+            # Inspect embedded URLs inside pasted email content so malicious/user-blocked links escalate the verdict
+            embedded_urls = list(dict.fromkeys(re.findall(r"https?://[^\s\"'<>()]+", combined, flags=re.IGNORECASE)))[:5]
+            for emb_url in embedded_urls:
+                emb_clean = emb_url.rstrip(".,;!?)]")
+                try:
+                    u_res = _call_module_predictor("url", emb_clean)
+                    u_pred = str(u_res.get("prediction") or "").upper()
+                    u_risk = float(u_res.get("risk_score") or 0.0)
+                    v_res = verify_website(emb_clean)
+                    v_cls = str(v_res.get("classification") or "").upper()
+                    if u_pred in {"PHISHING", "MALICIOUS"} or v_cls in {"MALICIOUS", "GOVERNMENT_RESTRICTED"}:
+                        scan_result["prediction"] = "PHISHING"
+                        scan_result["risk_score"] = max(float(scan_result.get("risk_score") or 0.0), u_risk, 90.0 if v_cls in {"MALICIOUS", "GOVERNMENT_RESTRICTED"} else 0.0)
+                        scan_result["reasons"] = [
+                            f"Embedded malicious/phishing URL detected: {emb_clean}",
+                            *(scan_result.get("reasons") or []),
+                        ]
+                except Exception:
+                    continue
             try:
                 explanation = explain_email_prediction(combined)
             except Exception:

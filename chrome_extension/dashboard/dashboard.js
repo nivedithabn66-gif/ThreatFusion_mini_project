@@ -126,7 +126,7 @@ function formatDate(value) {
 async function httpFallbackMessage(message) {
   const settings = await getSettings().catch(() => ({}));
   const baseUrl = String(settings.backendUrl || 'http://127.0.0.1:5000').replace(/\/+$/, '');
-  if (message?.type === 'TF_HEALTH_CHECK') {
+  if (message?.type === 'TF_GET_HEALTH' || message?.type === 'TF_HEALTH_CHECK') {
     const res = await fetch(`${baseUrl}/api/health`);
     const data = await res.json();
     return { ok: res.ok, data };
@@ -558,6 +558,18 @@ async function loadSocIncidents() {
         'Connect to the ThreatFusion backend to view unified incidents.';
 
       return;
+    }
+
+    if (typeof chrome === 'undefined' || !chrome?.runtime?.sendMessage) {
+      const ov = response.data?.overview || {};
+      const em = response.data?.emailMonitoring || {};
+      const emSummary = em.summary || em;
+      if (ov.total_events != null) setText('kpiTotalScans', ov.total_events);
+      if (ov.threat_events != null) setText('kpiBlocked', ov.threat_events);
+      if (emSummary.emails_scanned != null) setText('kpiEmailsScanned', emSummary.emails_scanned);
+      if (emSummary.suspicious_detected != null) setText('kpiSuspiciousEmails', emSummary.suspicious_detected);
+      if (emSummary.moved_to_spam != null) setText('kpiMovedToSpam', emSummary.moved_to_spam);
+      if (emSummary.emails_scanned != null) setText('kpiEmailAlerts', emSummary.suspicious_detected || 0);
     }
 
     const incidents = response.data?.incidents || [];

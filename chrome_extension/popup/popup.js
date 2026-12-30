@@ -47,8 +47,10 @@ function renderTabPrediction(data) {
   const cls = String(rawCls).toUpperCase();
   const numericRisk = data.risk_score !== null && data.risk_score !== undefined ? Number(data.risk_score) : null;
   const isHighRisk = numericRisk !== null && Number.isFinite(numericRisk) && numericRisk > 75 && !['SAFE', 'TRUSTED', 'BENIGN', 'LEGITIMATE'].includes(cls);
+  const isUnder75Okay = (cls === 'UNVERIFIED' || cls === 'UNCERTAIN') && numericRisk !== null && Number.isFinite(numericRisk) && numericRisk < 75 && data.blocking_reason !== 'USER_CONFIGURED_BLOCKLIST';
   const userLabel = isHighRisk
     ? `NOT SAFE (${cls})`
+    : isUnder75Okay ? 'OKAY'
     : (cls === 'SAFE' || cls === 'TRUSTED' || cls === 'BENIGN' || cls === 'LEGITIMATE') ? 'LEGITIMATE'
     : (cls === 'MALICIOUS' || cls === 'PHISHING') ? 'NOT LEGITIMATE'
     : (cls === 'GOVERNMENT_RESTRICTED') ? 'GOVERNMENT RESTRICTED'
@@ -59,7 +61,7 @@ function renderTabPrediction(data) {
   riskEl.textContent = numericRisk !== null ? `${numericRisk.toFixed(1)}/100` : '--';
 
   const isThreat = isHighRisk || cls === 'MALICIOUS' || cls === 'GOVERNMENT_RESTRICTED' || cls === 'PHISHING';
-  const isSafe = !isHighRisk && (cls === 'TRUSTED' || cls === 'SAFE' || cls === 'LEGITIMATE' || cls === 'BENIGN');
+  const isSafe = !isHighRisk && (isUnder75Okay || cls === 'TRUSTED' || cls === 'SAFE' || cls === 'LEGITIMATE' || cls === 'BENIGN');
   predictionEl.style.color = isThreat ? 'var(--danger)' : isSafe ? 'var(--safe)' : 'var(--warn)';
 
   const reasons = Array.isArray(data.reasons) ? data.reasons : [];
@@ -68,6 +70,8 @@ function renderTabPrediction(data) {
   const mlNote = ml ? ` (ML: ${ml})` : '';
   if (isHighRisk) {
     reasonsBox.textContent = `NOT SAFE (Risk > 75% — page preview blocked). ${reasonText}${mlNote}`.trim();
+  } else if (isUnder75Okay) {
+    reasonsBox.textContent = `OKAY (Risk < 75% — no confirmed threat). ${reasonText}${mlNote}`.trim();
   } else if (cls === 'MALICIOUS' || cls === 'PHISHING') {
     reasonsBox.textContent = `NOT LEGITIMATE (confirmed malicious). ${reasonText}${mlNote}`.trim();
   } else if (cls === 'SUSPICIOUS') {

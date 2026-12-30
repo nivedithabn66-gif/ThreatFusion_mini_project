@@ -161,6 +161,35 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
       };
     }
 
+    // 1b. Persistent user False-Positive allowlist (saved across every session)
+    const cleanUrl = String(rawUrl || '').trim().split('#')[0];
+    const fpList = Array.isArray(settings.falsePositiveAllowlist) ? settings.falsePositiveAllowlist : [];
+    const fpMatch = fpList.find(
+      (e) => e && (e.url === cleanUrl || (parsedHost && e.domain && e.domain === parsedHost))
+    );
+    if (fpMatch) {
+      const record = {
+        status: 'SCANNED',
+        url: rawUrl,
+        classification: 'SAFE',
+        decision: 'SAFE',
+        prediction: 'BENIGN',
+        user_label: 'LEGITIMATE',
+        final_decision: 'SAFE',
+        blocking_reason: '',
+        risk_score: 0,
+        confidence: 1.0,
+        model_version: 'url_v3_lr',
+        reasons: ['Verified LEGITIMATE from saved user False-Positive feedback (persisted across sessions).'],
+        timestamp: nowIso,
+      };
+      if (tabId !== null) {
+        await setTabStatus(tabId, record);
+        await updateTabBadge(tabId, 'SAFE');
+      }
+      return { ...record, isThreat: false, warningUrl: null };
+    }
+
     if (!settings.urlScanningEnabled) {
       const disabled = { status: 'DISABLED', url: rawUrl, prediction: 'NOT_SCANNED', isThreat: false, reasons: ['URL scanning is disabled in settings.'] };
       if (tabId !== null) {
@@ -231,8 +260,9 @@ export async function evaluateUrlForTab(rawUrl, tabId = null, { includeExplanati
     };
 
     if (tabId !== null) {
+      const isUnder75Okay = isUnverified && numericRisk !== null && Number.isFinite(numericRisk) && numericRisk < highRiskThreshold;
       await setTabStatus(tabId, record);
-      await updateTabBadge(tabId, shouldBlock ? 'THREAT' : (isUnverified || isSuspicious) ? 'UNAVAILABLE' : 'SAFE');
+      await updateTabBadge(tabId, shouldBlock ? 'THREAT' : isUnder75Okay ? 'SAFE' : (isUnverified || isSuspicious) ? 'UNAVAILABLE' : 'SAFE');
     }
 
     if (!result.fromCache) {

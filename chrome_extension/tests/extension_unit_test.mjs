@@ -547,6 +547,16 @@ const legitUnverifiedLinkPolicy = classifyEmailAnalysis({
 });
 assert.equal(legitUnverifiedLinkPolicy.classification, 'SAFE');
 
+// 19. Persistent False-Positive allowlist across sessions
+const { addFalsePositiveAllowlistEntry, removeFalsePositiveAllowlistEntry } = await import('../services/storage_service.js');
+await addFalsePositiveAllowlistEntry('https://phishing-fixture.example/login');
+const fpAllowedRes = await evaluateUrlForTab('https://phishing-fixture.example/login', 97);
+assert.equal(fpAllowedRes.classification, 'SAFE');
+assert.equal(fpAllowedRes.user_label, 'LEGITIMATE');
+assert.equal(fpAllowedRes.risk_score, 0);
+assert.equal(fpAllowedRes.isThreat, false);
+await removeFalsePositiveAllowlistEntry('https://phishing-fixture.example/login');
+
 console.log('ALL_EXTENSION_UNIT_TESTS_PASSED');
 
 

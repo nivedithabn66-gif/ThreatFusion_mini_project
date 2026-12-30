@@ -9,6 +9,38 @@ export const DEFAULT_CUSTOM_BLOCKED_DOMAINS = [
   { domain: 'castleapp.com', includeSubdomains: true, addedAt: '2026-12-15T00:00:00.000Z' },
 ];
 
+function getStorageArea() {
+  if (typeof chrome !== 'undefined' && chrome?.storage?.local) {
+    return chrome.storage.local;
+  }
+  const mem = {};
+  return {
+    async get(keys) {
+      const keyList = Array.isArray(keys) ? keys : typeof keys === 'string' ? [keys] : Object.keys(keys || {});
+      const out = {};
+      for (const k of keyList) {
+        try {
+          const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(`tf_http::${k}`) : mem[k];
+          if (raw != null) out[k] = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        } catch {
+          // ignore storage read error
+        }
+      }
+      return out;
+    },
+    async set(obj) {
+      for (const [k, v] of Object.entries(obj || {})) {
+        try {
+          if (typeof localStorage !== 'undefined') localStorage.setItem(`tf_http::${k}`, JSON.stringify(v));
+          else mem[k] = v;
+        } catch {
+          // ignore storage write error
+        }
+      }
+    },
+  };
+}
+
 const VALID_DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 export const DEFAULT_SETTINGS = {
@@ -28,6 +60,7 @@ export const DEFAULT_SETTINGS = {
   blockUnverifiedSites: false,
   // Legacy default; authoritative seeding is handled by getSettings() migration.
   customBlockedDomains: DEFAULT_CUSTOM_BLOCKED_DOMAINS,
+  falsePositiveAllowlist: [],
   blocklistDefaultsSeeded: false,
   countryCode: 'IN',
   vpnMode: false,
@@ -84,7 +117,7 @@ export const DEFAULT_EMAIL_STATS = {
 };
 
 export async function getSettings() {
-  const res = await chrome.storage.local.get('tf_settings');
+  const res = await getStorageArea().get('tf_settings');
   const stored = (res.tf_settings && typeof res.tf_settings === 'object') ? res.tf_settings : {};
   const merged = { ...DEFAULT_SETTINGS, ...stored };
 
@@ -106,11 +139,11 @@ export async function getSettings() {
     }
     merged.customBlockedDomains = Array.from(byDomain.values());
     merged.blocklistDefaultsSeeded = true;
-    await chrome.storage.local.set({ tf_settings: merged });
+    await getStorageArea().set({ tf_settings: merged });
   } else if (!stored.blocklistDefaultsSeeded && !hasBlocklistField) {
     // Fresh or legacy-no-field: defaults already come from DEFAULT_SETTINGS merge.
     merged.blocklistDefaultsSeeded = true;
-    await chrome.storage.local.set({ tf_settings: merged });
+    await getStorageArea().set({ tf_settings: merged });
   }
   // Defensive: always normalize persisted entries (drops malformed garbage).
   if (Array.isArray(merged.customBlockedDomains)) {
@@ -128,19 +161,19 @@ export async function getSettings() {
 export async function saveSettings(partial) {
   const current = await getSettings();
   const next = { ...current, ...partial };
-  await chrome.storage.local.set({ tf_settings: next });
+  await getStorageArea().set({ tf_settings: next });
   return next;
 }
 
 export async function getCachedUrlResult(normalizedUrl, expectedModelVersion = null) {
-  const res = await chrome.storage.local.get('tf_url_cache');
+  const res = await getStorageArea().get('tf_url_cache');
   const cache = res.tf_url_cache || {};
   const entry = cache[normalizedUrl];
   if (!entry) return null;
 
   if (Date.now() > entry.expiresAt) {
     delete cache[normalizedUrl];
-    await chrome.storage.local.set({ tf_url_cache: cache });
+    await getStorageArea().set({ tf_url_cache: cache });
     return null;
   }
   if (expectedModelVersion && entry.result?.model_version !== expectedModelVersion) {
@@ -150,7 +183,7 @@ export async function getCachedUrlResult(normalizedUrl, expectedModelVersion = n
 }
 
 export async function setCachedUrlResult(normalizedUrl, result, ttlMinutes = 30) {
-  const res = await chrome.storage.local.get('tf_url_cache');
+  const res = await getStorageArea().get('tf_url_cache');
   const cache = res.tf_url_cache || {};
   const keys = Object.keys(cache);
   if (keys.length >= MAX_CACHE_ENTRIES) {
@@ -168,11 +201,11 @@ export async function setCachedUrlResult(normalizedUrl, result, ttlMinutes = 30)
     cachedAt: Date.now(),
     expiresAt: Date.now() + ttlMinutes * 60 * 1000,
   };
-  await chrome.storage.local.set({ tf_url_cache: cache });
+  await getStorageArea().set({ tf_url_cache: cache });
 }
 
 export async function clearUrlCache() {
-  await chrome.storage.local.set({ tf_url_cache: {} });
+  await getStorageArea().set({ tf_url_cache: {} });
 }
 
 export async function clearCachedUrlForHost(rawUrl) {
@@ -182,7 +215,7 @@ export async function clearCachedUrlForHost(rawUrl) {
   } catch {
     host = '';
   }
-  const res = await chrome.storage.local.get('tf_url_cache');
+  const res = await getStorageArea().get('tf_url_cache');
   const cache = res.tf_url_cache || {};
   let changed = false;
   for (const key of Object.keys(cache)) {
@@ -192,33 +225,71 @@ export async function clearCachedUrlForHost(rawUrl) {
     }
   }
   if (changed) {
-    await chrome.storage.local.set({ tf_url_cache: cache });
+    await getStorageArea().set({ tf_url_cache: cache });
   }
 }
 
+export async function addFalsePositiveAllowlistEntry(rawUrl) {
+  const cleanUrl = String(rawUrl || '').trim().split('#')[0];
+  let host = '';
+  try {
+    host = new URL(cleanUrl).hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    host = '';
+  }
+  if (!cleanUrl && !host) return [];
+  const settings = await getSettings();
+  const list = Array.isArray(settings.falsePositiveAllowlist) ? settings.falsePositiveAllowlist : [];
+  const next = list.filter((e) => e?.url !== cleanUrl && (!host || e?.domain !== host));
+  next.unshift({ url: cleanUrl, domain: host, addedAt: new Date().toISOString() });
+  const trimmed = next.slice(0, 200);
+  const customBlocked = (Array.isArray(settings.customBlockedDomains) ? settings.customBlockedDomains : []).filter(
+    (d) => (typeof d === 'string' ? d : d?.domain)?.toLowerCase() !== host
+  );
+  await saveSettings({ falsePositiveAllowlist: trimmed, customBlockedDomains: customBlocked });
+  return trimmed;
+}
+
+export async function removeFalsePositiveAllowlistEntry(rawUrl) {
+  const cleanUrl = String(rawUrl || '').trim().split('#')[0];
+  let host = '';
+  try {
+    host = new URL(cleanUrl).hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    host = '';
+  }
+  const settings = await getSettings();
+  const list = Array.isArray(settings.falsePositiveAllowlist) ? settings.falsePositiveAllowlist : [];
+  const next = list.filter((e) => e?.url !== cleanUrl && (!host || e?.domain !== host));
+  if (next.length !== list.length) {
+    await saveSettings({ falsePositiveAllowlist: next });
+  }
+  return next;
+}
+
 export async function appendScanHistory(entry) {
-  const res = await chrome.storage.local.get('tf_scan_history');
+  const res = await getStorageArea().get('tf_scan_history');
   const list = Array.isArray(res.tf_scan_history) ? res.tf_scan_history : [];
   const next = [{ ...entry, timestamp: entry.timestamp || new Date().toISOString() }, ...list].slice(0, MAX_HISTORY);
-  await chrome.storage.local.set({ tf_scan_history: next });
+  await getStorageArea().set({ tf_scan_history: next });
   return next;
 }
 
 export async function getScanHistory() {
-  const res = await chrome.storage.local.get('tf_scan_history');
+  const res = await getStorageArea().get('tf_scan_history');
   return Array.isArray(res.tf_scan_history) ? res.tf_scan_history : [];
 }
 
 export async function appendBlockedEvent(entry) {
-  const res = await chrome.storage.local.get('tf_blocked_events');
+  const res = await getStorageArea().get('tf_blocked_events');
   const list = Array.isArray(res.tf_blocked_events) ? res.tf_blocked_events : [];
   const next = [{ ...entry, timestamp: entry.timestamp || new Date().toISOString() }, ...list].slice(0, MAX_ALERTS);
-  await chrome.storage.local.set({ tf_blocked_events: next });
+  await getStorageArea().set({ tf_blocked_events: next });
   return next;
 }
 
 export async function getBlockedEvents() {
-  const res = await chrome.storage.local.get('tf_blocked_events');
+  const res = await getStorageArea().get('tf_blocked_events');
   return Array.isArray(res.tf_blocked_events) ? res.tf_blocked_events : [];
 }
 
@@ -233,33 +304,33 @@ export async function appendEmailAlert(entry) {
     reasons: Array.isArray(entry.reasons) ? entry.reasons.slice(0, 5) : [],
     timestamp: entry.timestamp || new Date().toISOString(),
   };
-  const res = await chrome.storage.local.get('tf_email_alerts');
+  const res = await getStorageArea().get('tf_email_alerts');
   const list = Array.isArray(res.tf_email_alerts) ? res.tf_email_alerts : [];
   const next = [sanitized, ...list].slice(0, MAX_ALERTS);
-  await chrome.storage.local.set({ tf_email_alerts: next });
+  await getStorageArea().set({ tf_email_alerts: next });
   return next;
 }
 
 export async function getEmailAlerts() {
-  const res = await chrome.storage.local.get('tf_email_alerts');
+  const res = await getStorageArea().get('tf_email_alerts');
   return Array.isArray(res.tf_email_alerts) ? res.tf_email_alerts : [];
 }
 
 export async function setTabStatus(tabId, statusObj) {
-  const res = await chrome.storage.local.get('tf_tab_status');
+  const res = await getStorageArea().get('tf_tab_status');
   const map = res.tf_tab_status || {};
   map[String(tabId)] = { ...statusObj, updatedAt: new Date().toISOString() };
-  await chrome.storage.local.set({ tf_tab_status: map });
+  await getStorageArea().set({ tf_tab_status: map });
 }
 
 export async function getTabStatus(tabId) {
-  const res = await chrome.storage.local.get('tf_tab_status');
+  const res = await getStorageArea().get('tf_tab_status');
   const map = res.tf_tab_status || {};
   return map[String(tabId)] || null;
 }
 
 export async function getEmailStats() {
-  const res = await chrome.storage.local.get('tf_email_stats');
+  const res = await getStorageArea().get('tf_email_stats');
   return { ...DEFAULT_EMAIL_STATS, ...(res.tf_email_stats || {}) };
 }
 
@@ -272,7 +343,7 @@ export async function incrementEmailStats(deltas = {}) {
     emailsMovedToTrash: current.emailsMovedToTrash + Number(deltas.emailsMovedToTrash || 0),
     emailScanFailures: current.emailScanFailures + Number(deltas.emailScanFailures || 0),
   };
-  await chrome.storage.local.set({ tf_email_stats: next });
+  await getStorageArea().set({ tf_email_stats: next });
   return next;
 }
 
@@ -305,13 +376,13 @@ function sanitizeEmailScanRecord(result) {
 
 export async function getCachedEmailScan(messageKey) {
   if (!messageKey) return null;
-  const res = await chrome.storage.local.get('tf_email_scan_cache');
+  const res = await getStorageArea().get('tf_email_scan_cache');
   const cache = res.tf_email_scan_cache || {};
   const entry = cache[messageKey];
   if (!entry) return null;
   if (Date.now() > entry.expiresAt) {
     delete cache[messageKey];
-    await chrome.storage.local.set({ tf_email_scan_cache: cache });
+    await getStorageArea().set({ tf_email_scan_cache: cache });
     return null;
   }
   return entry.result;
@@ -321,7 +392,7 @@ export async function setCachedEmailScan(messageKey, result, ttlMinutes = 30) {
   if (!messageKey) return;
   const sanitized = sanitizeEmailScanRecord({ ...result, messageKey });
   if (!sanitized) return;
-  const res = await chrome.storage.local.get('tf_email_scan_cache');
+  const res = await getStorageArea().get('tf_email_scan_cache');
   const cache = res.tf_email_scan_cache || {};
   const keys = Object.keys(cache);
   if (keys.length >= MAX_EMAIL_CACHE_ENTRIES) {
@@ -338,11 +409,11 @@ export async function setCachedEmailScan(messageKey, result, ttlMinutes = 30) {
     cachedAt: Date.now(),
     expiresAt: Date.now() + ttlMinutes * 60 * 1000,
   };
-  await chrome.storage.local.set({ tf_email_scan_cache: cache });
+  await getStorageArea().set({ tf_email_scan_cache: cache });
 }
 
 export async function clearAllExtensionData() {
-  await chrome.storage.local.set({
+  await getStorageArea().set({
     tf_url_cache: {},
     tf_email_scan_cache: {},
     tf_scan_history: [],
